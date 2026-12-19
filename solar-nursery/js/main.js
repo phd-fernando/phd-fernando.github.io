@@ -891,7 +891,7 @@ function clampPlayer(){camera.position.x=THREE.MathUtils.clamp(camera.position.x
 function moveWithCollision(dx,dz){const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.15));for(let i=0;i<n;i++){const nx=camera.position.x+dx/n,nz=camera.position.z+dz/n;if(isWalkable(nx,camera.position.z))camera.position.x=nx;if(isWalkable(camera.position.x,nz))camera.position.z=nz;}clampPlayer()}
 function enter(){overview=false;applyCameraLens();camera.position.set(-5,playerHeight,-47);yaw=-Math.PI/2;pitch=0;setLook();walk=true;prompt.style.display='none';crosshair.style.display='block';status.textContent='Photo-style walk mode · WASD / arrows · mouse or touch to look';if(matchMedia('(pointer:fine)').matches)renderer.domElement.requestPointerLock?.()}
 document.querySelector('#enter').onclick=enter;
-document.querySelector('#reset').onclick=()=>{enter();status.textContent='Position reset · At site entrance'};
+document.querySelector('#reset').onclick=()=>{setTour(false);enter();status.textContent='Position reset · At site entrance'};
 document.querySelector('#overview').onclick=()=>{overview=true;applyCameraLens();walk=false;document.exitPointerLock?.();camera.position.set(50,125,38);camera.lookAt(48,0,8);prompt.style.display='none';crosshair.style.display='none';status.textContent='Aerial overview · Click Enter walkthrough to return'};
 document.querySelector('#measure').onclick=()=>setMeasurements(!measurementGroup.visible);
 document.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase()))e.preventDefault()});
@@ -985,6 +985,7 @@ async function prepareView(){
  loadBar.value=100;loadStage.textContent='Environment ready — 100%';
  const screen=document.getElementById('loadingScreen');
  const detail=document.getElementById('loadDetail');detail.textContent='Press any key, click or tap anywhere to begin exploring.';document.getElementById('loadingStatus').classList.add('ready');if(assetErrors||failed)detail.textContent+=' (Some assets failed to load; fallbacks are in use.)';
+ if(measurementGroup.visible)setMeasurements(false);if(groundOverlay.visible)zoneButton.click();if(!animateSolarTime)animateTimeButton.click();
  await new Promise(resolve=>{const enter=e=>{if(e.type==='keydown'&&e.repeat)return;e.preventDefault();e.stopImmediatePropagation();window.removeEventListener('keydown',enter,true);screen.removeEventListener('click',enter,true);resolve();};window.addEventListener('keydown',enter,true);screen.addEventListener('click',enter,true);});
  for(const k of Object.keys(keys))keys[k]=false;
  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -992,7 +993,18 @@ async function prepareView(){
 }
 document.addEventListener("visibilitychange",()=>{last=performance.now();requestRender();});
 document.addEventListener('click',requestRender,true);document.addEventListener('input',requestRender,true);document.addEventListener('change',requestRender,true);
-function animate(now){requestAnimationFrame(animate);const elapsed=Math.max(0,(now-last)/1000);const dt=Math.min(.04,elapsed);last=now;advanceSolarTime(Math.min(elapsed,1));
+const tourPath=[[-7,-38],[103,-38],[103,-10],[-7,-10]],tourButton=document.querySelector('#autoTour');let tour=false,tourLeg=0;
+function setTour(on){if(on===tour)return;tour=on;tourButton.textContent=on?'Auto tour: ON':'Auto tour: Row 1';tourButton.setAttribute('aria-pressed',String(on));
+ if(on){enter();camera.position.set(tourPath[0][0],playerHeight,tourPath[0][1]);tourLeg=1;yaw=-Math.PI/2;pitch=-.05;setLook();updateLocation();status.textContent='Auto tour · walking around solar array 1 · any movement key or the joystick stops it';}
+ else status.textContent='Auto tour stopped · WASD / arrows · mouse or touch to look';requestRender();}
+tourButton.onclick=()=>setTour(!tour);
+function stepTour(dt){if(!tour)return;if(overview||!walk){setTour(false);return}
+ if(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright||joy.x||joy.y){setTour(false);return}
+ let [tx,tz]=tourPath[tourLeg],dx=tx-camera.position.x,dz=tz-camera.position.z,d=Math.hypot(dx,dz);
+ if(d<.25){tourLeg=(tourLeg+1)%tourPath.length;[tx,tz]=tourPath[tourLeg];dx=tx-camera.position.x;dz=tz-camera.position.z;d=Math.hypot(dx,dz)}
+ const step=Math.min(d,Math.max(3,moveSpeed*.4)*dt);if(d>0)moveWithCollision(dx/d*step,dz/d*step);
+ const a=Math.atan2(-dx,-dz)-yaw,turn=Math.atan2(Math.sin(a),Math.cos(a));yaw+=turn*Math.min(1,dt*2.5);setLook();updateLocation();requestRender();}
+function animate(now){requestAnimationFrame(animate);const elapsed=Math.max(0,(now-last)/1000);const dt=Math.min(.04,elapsed);last=now;advanceSolarTime(Math.min(elapsed,1));stepTour(dt);
 
  if(walk&&!overview){let f=0,s=0;if(keys.w||keys.arrowup)f+=1;if(keys.s||keys.arrowdown)f-=1;if(keys.d||keys.arrowright)s+=1;if(keys.a||keys.arrowleft)s-=1;f-=joy.y;s+=joy.x;const len=Math.hypot(f,s);if(len>1){f/=len;s/=len}const speed=moveSpeed*dt;if(f||s){const x=camera.position.x,z=camera.position.z;moveWithCollision((-Math.sin(yaw)*f+Math.cos(yaw)*s)*speed,(-Math.cos(yaw)*f-Math.sin(yaw)*s)*speed);if(x!==camera.position.x||z!==camera.position.z){updateLocation();requestRender();}}}
  if(renderDirty){updatePlantLOD();renderer.render(scene,camera);renderDirty=false;}}

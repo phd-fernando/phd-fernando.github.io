@@ -24,6 +24,7 @@ import OpenEXR
 
 src, out, vendor = sys.argv[1], sys.argv[2], sys.argv[3]
 FLIP_LENS = '--flip-default-lens' in sys.argv
+WEB_UI = '--web-ui' in sys.argv
 html = open(src, encoding='utf-8').read()
 os.makedirs(out, exist_ok=True)
 
@@ -251,6 +252,27 @@ if FLIP_LENS:
     assert body.count(oldb) == 1
     body = body.replace(oldb, f'aria-pressed="{str(new == "wide").lower()}" title="Switch between natural and wide-angle perspective">View: {lbl[new]}</button>')
     print(f'default lens: {cur} -> {new}')
+
+# Web-edition interface (--web-ui): short intro screen, new defaults, Row 1 auto tour.
+if WEB_UI:
+    intro = ('<article><h1>Agrivoltaic Solar Nursery</h1><h2>An interactive 3D walkthrough</h2>'
+             '<p>Walk through a hypothetical farm where solar panels and nursery plants share the same land.</p>'
+             '<h3>How to move</h3><ul class="growingLegend">'
+             '<li><strong>Computer:</strong> W A S D or arrow keys to walk · move the mouse to look · Esc frees the mouse.</li>'
+             '<li><strong>Phone or tablet:</strong> joystick to walk · drag the screen to look.</li>'
+             '<li><strong>Auto tour:</strong> press <em>Auto tour: Row 1</em> to walk around the first row of panels hands-free. Any movement key or the joystick stops it.</li>'
+             '</ul><div id="loadingStatus">')
+    body, n = re.subn(r'<article>.*?<div id="loadingStatus">', intro, body, count=1, flags=re.S); assert n == 1
+    oldb = '<button id="enter">Enter walkthrough</button>'; assert body.count(oldb) == 1
+    body = body.replace(oldb, oldb + '<button id="autoTour" aria-pressed="false" title="Walk automatically around solar array 1">Auto tour: Row 1</button>')
+    tour = open(os.path.join(os.path.dirname(__file__), 'auto_tour.js'), encoding='utf-8').read().strip()
+    sub1("function animate(now){", tour + "\nfunction animate(now){")
+    sub1("advanceSolarTime(Math.min(elapsed,1));\n", "advanceSolarTime(Math.min(elapsed,1));stepTour(dt);\n")
+    sub1("document.querySelector('#reset').onclick=()=>{enter();", "document.querySelector('#reset').onclick=()=>{setTour(false);enter();")
+    # Defaults: measurement labels OFF, ground areas (colours + their labels) OFF, time animation ON. Applied by the
+    # buttons' own handlers just before the "press any key" gate, so state and labels stay in step.
+    sub1(" await new Promise(resolve=>{const enter=", " if(measurementGroup.visible)setMeasurements(false);if(groundOverlay.visible)zoneButton.click();if(!animateSolarTime)animateTimeButton.click();\n await new Promise(resolve=>{const enter=")
+    print('web UI: intro simplified, measurements OFF, ground areas OFF, animate time ON, auto tour added')
 
 # Optional debugging/testing hook (?debug in the URL); no effect otherwise.
 hook = open(os.path.join(os.path.dirname(__file__), 'debug_hook.js'), encoding='utf-8').read()

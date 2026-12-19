@@ -105,12 +105,28 @@ The web edition opens with the **Wide** lens. The master copy opens with Natural
 `tools/build_from_original.py --flip-default-lens` swaps the default
 (`let lensMode=...` in `js/main.js` and the `#viewLens` button label in `index.html`).
 
+## Web-edition interface (`--web-ui`)
+
+These changes apply only to the web edition. The master copy in `original/` is unchanged.
+
+- **Intro screen:** shortened to a one-line description and the controls. The real progress bar and the "press any key, click or tap" gate are kept.
+- **Defaults at start:**
+  - Measurements: OFF
+  - Ground areas (colours and their labels): OFF
+  - Animate time: ON
+
+  The defaults are set by triggering each button's own handler just before the gate, so the buttons and the scene always agree.
+- **Auto tour: Row 1:** walks a loop around solar array 1 with collision on: entrance road → east end → the aisle between arrays 1 and 2 → west end. The loop takes about 55 s at the default walking speed.
+  - The tour speed is 0.4 × the walking-speed slider, with a minimum of 3 ft/s.
+  - Any movement key, the joystick, Aerial overview or Reset position stops it.
+  - The route is defined in `tools/auto_tour.js` (`tourPath`, x/z in feet).
+
 ## Updating the application
 
 To publish a new master copy, regenerate the web edition from it:
 
 ```
-python tools/build_from_original.py "<master copy>.html" <out>/solar-nursery vendor/three-0.160.0 --flip-default-lens
+python tools/build_from_original.py "<master copy>.html" <out>/solar-nursery vendor/three-0.160.0 --flip-default-lens --web-ui
 ```
 
 Then copy `css/`, `js/`, `assets/` and `index.html` over this folder, keeping
