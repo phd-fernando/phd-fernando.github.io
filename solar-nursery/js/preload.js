@@ -30,5 +30,9 @@ export async function preloadAssets(manifest,base){
   paint();
  }));
  paint(true);
+ // Asset references inside JSON data ("asset:<key>") become the downloaded file's URL.
+ const resolve=o=>{if(typeof o==='string')return o.startsWith('asset:')?(url[o.slice(6)]??o):o;
+  if(o&&typeof o==='object')for(const k of Object.keys(o))o[k]=resolve(o[k]);return o;};
+ for(const k of Object.keys(json))resolve(json[k]);
  return {url,json};
 }

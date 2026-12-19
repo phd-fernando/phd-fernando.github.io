@@ -6,12 +6,12 @@ entirely in the browser (three.js / WebGL). There is no server code, database or
 paid service.
 
 - Live: <https://phd-fernando.github.io/solar-nursery/>
-- Unchanged original (v2.3, single 43 MB HTML file): [`original/solar_nursery_walkthrough.html`](original/solar_nursery_walkthrough.html),
+- Unchanged master copy (single 43.6 MB HTML file): [`original/solar_nursery_walkthrough.html`](original/solar_nursery_walkthrough.html),
   served at <https://phd-fernando.github.io/solar-nursery/original/solar_nursery_walkthrough.html>
 
 ## Architecture
 
-The application is the original v2.3 code, split into files. Scene construction,
+The application is the master-copy code, split into files. Scene construction,
 simulation and interaction logic are unchanged. The loading pipeline has four stages:
 
 1. **`index.html`** shows the introductory screen at once. It is about 7 KB, so it no
@@ -99,11 +99,26 @@ with `python -m http.server` run from the folder. It does not work when opened a
 
 Run the tests (below) after any replacement.
 
+## Default camera lens
+
+The web edition opens with the **Wide** lens. The master copy opens with Natural.
+`tools/build_from_original.py --flip-default-lens` swaps the default
+(`let lensMode=...` in `js/main.js` and the `#viewLens` button label in `index.html`).
+
 ## Updating the application
 
-Edit `js/main.js`, `css/app.css` or `index.html` directly. These files are now the
-source. `tools/build_from_original.py` documents how they were produced; running it
-again would overwrite your edits.
+To publish a new master copy, regenerate the web edition from it:
+
+```
+python tools/build_from_original.py "<master copy>.html" <out>/solar-nursery vendor/three-0.160.0 --flip-default-lens
+```
+
+Then copy `css/`, `js/`, `assets/` and `index.html` over this folder, keeping
+`preload.js`, `sw.js`, `README.md`, `CREDITS.html` and `tools/`. Run the tests, and
+replace `original/solar_nursery_walkthrough.html` with the new master copy. Asset
+names come from where each asset is used, such as `grass_normalMap` or
+`pickupMaterialData_21_map`, so they stay stable between versions. Small edits can also
+be made directly in `js/main.js`.
 
 ## Simulation parameters (in `js/main.js`)
 
@@ -150,18 +165,17 @@ camera positions:
 
 ## Performance: original vs. web edition
 
-Measured on Windows 11 with Chrome and an RTX 4060, 1440×900 desktop and 390×844
-mobile emulation. Both runs used the same seeded scene.
+Measured on Windows 11 with Chrome and an RTX 4060 (1440×900), both editions with the
+Natural lens and the same seeded scene, so the numbers are like-for-like.
 
 | | Original HTML | Web edition |
 |---|---|---|
-| Download | 43.2 MB, one file | 26.5 MB assets + 0.95 MB three.js (parallel, cacheable) |
-| Ready at 25 Mbit/s (local throttled server) | 24.0 s | 13.4 s |
+| Download | 43.6 MB, one file | 26.3 MB assets + 0.95 MB three.js (parallel, cacheable) |
+| Ready at 25 Mbit/s (local throttled server) | 25.2 s | 15.4 s |
 | Loading bar | 0 % until the whole file arrived | follows bytes received, then each GPU step |
-| JS heap after loading | 115–132 MB | 31–52 MB |
-| GPU texture memory (estimated) | 353 MB | 310 MB |
-| Draw calls: entrance / aisle / under panel / overview (desktop) | 607 / 484 / 413 / 966 | 516 / 407 / 320 / 749 |
-| Draw calls: entrance / aisle (mobile, Balanced) | 297 / 283 | 259 / 244 |
+| JS heap after loading | 120–140 MB | 38–58 MB |
+| GPU texture memory (estimated) | 356 MB | 313 MB |
+| Draw calls, Natural lens: entrance / aisle / under panel / overview | 462 / 392 / 309 / 982 | 406 / 355 / 252 / 774 |
 | Console errors | favicon 404 | none |
 | Repeat visit | full download again, after GitHub's 10-minute cache | assets served from the service-worker cache |
 
@@ -170,7 +184,7 @@ show a difference. The reductions in draw calls, heap and GPU memory matter most
 phones and integrated graphics.
 
 **Visual equivalence.** With randomness seeded, screenshots of the 3D view match the
-original except for single-pixel differences: 0–20 pixels in 1.1 million, on thin vent
+original except for single-pixel differences: 0–17 pixels in 1.1 million, on thin vent
 slats and on texels that were ±1/255 in the flat steel normal map. Every functional
 output matched the original exactly: the collision map, solar and climate values,
 units, labels and buttons.

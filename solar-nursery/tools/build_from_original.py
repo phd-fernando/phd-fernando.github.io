@@ -23,6 +23,7 @@ import oxipng
 import OpenEXR
 
 src, out, vendor = sys.argv[1], sys.argv[2], sys.argv[3]
+FLIP_LENS = '--flip-default-lens' in sys.argv
 html = open(src, encoding='utf-8').read()
 os.makedirs(out, exist_ok=True)
 
@@ -31,39 +32,6 @@ def write(rel, data):
     open(p, 'wb' if isinstance(data, bytes) else 'w', **({} if isinstance(data, bytes) else {'encoding': 'utf-8', 'newline': '\n'})).write(data)
 
 # ---------------------------------------------------------------- assets
-# Data-URI order in the original file -> (manifest key, output path)
-NAMES = [
-    ('soil_diff', 'assets/textures/soil/soil_diff.jpg'),
-    ('soil_normal', 'assets/textures/soil/soil_normal.jpg'),
-    ('soil_rough', 'assets/textures/soil/soil_rough.jpg'),
-    ('steel_diff', 'assets/textures/steel/steel_diff.jpg'),
-    ('steel_normal', 'assets/textures/steel/steel_normal_flat.png'),
-    ('steel_rough', 'assets/textures/steel/steel_rough.jpg'),
-    ('steel_metal', 'assets/textures/steel/steel_metal.jpg'),
-    ('solar_cell_diff', 'assets/textures/solar-panel/solar_cell_diff.jpg'),
-    ('hdri', 'assets/hdri/grasslands_sunset_1k.exr'),
-    ('grass_diff', 'assets/textures/grass/grass_diff.jpg'),
-    ('grass_normal', 'assets/textures/grass/grass_normal.jpg'),
-    ('grass_rough', 'assets/textures/grass/grass_rough.jpg'),
-    ('road_diff', 'assets/textures/road/road_diff.jpg'),
-    ('road_normal', 'assets/textures/road/road_normal.jpg'),
-    ('road_rough', 'assets/textures/road/road_rough.jpg'),
-    ('panel_underside_diff', 'assets/textures/solar-panel/panel_underside_diff.jpg'),
-    ('grass_tuft', 'assets/textures/grass/grass_tuft.png'),
-    ('fence_diff', 'assets/textures/fence/fence_diff.jpg'),
-    ('concrete_diff', 'assets/textures/concrete/concrete_diff.jpg'),
-    ('concrete_normal', 'assets/textures/concrete/concrete_normal.jpg'),
-    ('concrete_rough', 'assets/textures/concrete/concrete_rough.jpg'),
-    ('plant_foliage', 'assets/models/plants/plant_foliage.glb'),
-    ('plant_hibiscus', 'assets/models/plants/plant_hibiscus.glb'),
-    ('plant_foliage_impostor', 'assets/models/plants/plant_foliage_impostor.png'),
-    ('plant_hibiscus_impostor', 'assets/models/plants/plant_hibiscus_impostor.png'),
-    ('restroom_wall', 'assets/textures/restroom/restroom_wall.jpg'),
-]
-DATA_RE = re.compile(r'data:([\w/+.-]+);base64,([A-Za-z0-9+/=]+)')
-uris = list(DATA_RE.finditer(html))
-assert len(uris) == len(NAMES), len(uris)
-
 def same_pixels(a, b):
     return np.array_equal(np.asarray(Image.open(io.BytesIO(a)).convert('RGBA')), np.asarray(Image.open(io.BytesIO(b)).convert('RGBA')))
 
@@ -111,57 +79,106 @@ def opt_glb(b):
     return struct.pack('<III', 0x46546C67, 2, total) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(newbin), 0x004E4942) + bytes(newbin)
 
 manifest = {}
-replacements = {}  # full data URI text -> JS expression
 size_report = []
-for (key, path), m in zip(NAMES, uris):
-    raw = base64.b64decode(m.group(2)); mime = m.group(1)
-    if key == 'steel_normal':
-        a = np.asarray(Image.open(io.BytesIO(raw)).convert('RGB')).reshape(-1, 3)
-        vals, counts = np.unique(a, axis=0, return_counts=True); mode = tuple(int(v) for v in vals[counts.argmax()])
-        buf = io.BytesIO(); Image.new('RGB', (4, 4), mode).save(buf, 'PNG'); data = buf.getvalue()
-        print(f'  steel_normal: 2048x2048 near-constant map -> 4x4 {mode} ({counts.max() / counts.sum():.5%} of texels had this value)')
-    elif mime == 'image/jpeg': data = opt_jpeg(raw)
-    elif mime == 'image/png': data = opt_png(raw)
+DATA_RE = re.compile(r'data:([\w/+.-]+);base64,([A-Za-z0-9+/=]+)')
+
+# Large JSON-compatible literals in the module (geometry, material tables...). Data URIs
+# inside them become "asset:<key>" strings, resolved to URLs by js/preload.js.
+LIT_RE = re.compile(r'\n(?:const|let) (\w+)=([\[{].*?);\n')
+literals = []
+for m in LIT_RE.finditer(html):
+    try: obj = json.loads(m.group(2))
+    except Exception: continue
+    if len(m.group(2)) > 20000 or 'data:' in m.group(2): literals.append((m.group(1), m.start(2), m.end(2), obj))
+
+def json_paths(o, path=()):
+    if isinstance(o, str):
+        if o.startswith('data:'): yield path, o
+    elif isinstance(o, dict):
+        for k, v in o.items(): yield from json_paths(v, path + (str(k),))
+    elif isinstance(o, list):
+        for i, v in enumerate(o): yield from json_paths(v, path + (str(i),))
+
+uri_key = {}   # data URI text -> asset key
+for var, s0, s1, obj in literals:
+    for path, uri in json_paths(obj):
+        uri_key.setdefault(uri, '_'.join((var,) + path))
+SLOT = r'(map|normalMap|roughnessMap|metalnessMap|aoMap|alphaMap|bumpMap)'
+def top_level_key(m, i):
+    after = html[m.end():m.end() + 600]; before = html[max(0, m.start() - 200):m.start()]
+    if 'EXRLoader' in before[-60:]: return 'hdri'
+    k = re.match(r'",t=>\{.*?for\(const m of \[(\w+)[^\]]*\]\)\{m\.' + SLOT + '=t', after)
+    if k: return f'{k.group(1)}_{k.group(2)}'
+    k = re.match(r'",t=>\{.*?(\w+)\.' + SLOT + '=t', after)
+    if k: return f'{k.group(1)}_{k.group(2)}'
+    k = re.search(r'const (asset_\d+)="$', before)
+    if k:
+        u = re.search(r'loadSharedPhoto\(' + k.group(1) + r',t=>\{.*?(\w+)\.' + SLOT + '=t', html)
+        if u: return f'{u.group(1)}_{u.group(2)}'
+    return f'asset_{i:02d}'
+
+EXT = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'model/gltf-binary': 'glb', 'application/octet-stream': 'exr'}
+used = set(); seen = {}
+for i, m in enumerate(DATA_RE.finditer(html), 1):
+    uri = m.group(0)
+    if uri in seen: continue
+    key = uri_key.get(uri) or top_level_key(m, i)
+    base = key; n = 2
+    while key in used: key = f'{base}_{n}'; n += 1
+    used.add(key); uri_key[uri] = key; seen[uri] = key
+    raw = base64.b64decode(m.group(2)); mime = m.group(1); ext = EXT[mime]
+    group = re.sub(r'(Material|Mat|Data|Assets?)$', '', key.split('_')[0]) or 'misc'
+    folder = {'glb': 'assets/models', 'exr': 'assets/hdri'}.get(ext, f'assets/textures/{group}')
+    note = ''
+    if mime.startswith('image/'):
+        im = Image.open(io.BytesIO(raw)); arr = np.asarray(im.convert('RGBA')).reshape(-1, 4)
+        vals, counts = np.unique(arr, axis=0, return_counts=True); share = counts.max() / counts.sum()
+        if im.width * im.height >= 4096 and share >= 0.999 and vals[counts.argmax()][3] == 255:
+            mode = tuple(int(v) for v in vals[counts.argmax()][:3])
+            buf = io.BytesIO(); Image.new('RGB', (4, 4), mode).save(buf, 'PNG'); data = buf.getvalue(); ext = 'png'
+            note = f'near-constant {im.width}x{im.height} ({share:.4%} = {mode}) -> 4x4'
+        elif mime == 'image/jpeg': data = opt_jpeg(raw)
+        elif mime == 'image/png': data = opt_png(raw)
+        else: data = raw  # WebP kept as supplied
     elif mime == 'model/gltf-binary': data = opt_glb(raw)
     else: data = opt_exr(raw)
+    path = f'{folder}/{key}.{ext}'
     write(path, data)
-    h = hashlib.sha256(data).hexdigest()[:10]
-    manifest[key] = {'path': path, 'bytes': len(data), 'hash': h}
-    replacements[m.group(0)] = key
-    size_report.append((key, len(m.group(2)), len(raw), len(data)))
+    manifest[key] = {'path': path, 'bytes': len(data), 'hash': hashlib.sha256(data).hexdigest()[:10]}
+    size_report.append((key, len(m.group(2)), len(raw), len(data), note))
 
 # ---------------------------------------------------------------- split document
 style = re.search(r'<style>\n?(.*?)</style>', html, re.S).group(1)
-write('css/app.css', '/* Styles extracted unchanged from solar_nursery_walkthrough.html v2.3 */\n' + style)
+write('css/app.css', '/* Styles extracted unchanged from solar_nursery_walkthrough.html */\n' + style)
 body = re.search(r'(<body class="loading">.*?</div>\n)<script type="importmap">', html, re.S).group(1)
 # Credits link (required by the CC BY 3.0 models) inside the Settings panel.
 _note = '<div class="muted">Illustrative temperature and relative humidity · not sensor data or a forecast</div>'
 assert body.count(_note) == 1
 body = body.replace(_note, _note + '<div class="muted"><a href="CREDITS.html" target="_blank" rel="noopener" style="color:#bfe3c8">Credits &amp; licences</a></div>')
 head_meta = re.search(r'(<meta charset.*?</title>)', html, re.S).group(1)
+# Page title without the internal version suffix (e.g. ' · v2.13').
+head_meta = re.sub(r'\s*·\s*v\d+(?:\.\d+)*\s*</title>', '</title>', head_meta)
 module = re.search(r'<script type="module">\n(.*?)</script></body>', html, re.S).group(1)
 
-# Geometry literals -> JSON files
-GEO = {'plantLODAssets': 'plant_lod', 'workerPoseData': 'workers', 'furnishedModels': 'furniture', 'hiluxParts': 'truck'}
-for var, fname in GEO.items():
-    mm = re.search(r'const ' + var + r'=(.*?);\n', module)
-    literal = mm.group(1)
-    for uri, key in replacements.items(): literal = literal.replace(uri, key)
-    obj = json.loads(literal)
-    data = json.dumps(obj, separators=(',', ':')).encode()
-    path = f'assets/geometry/{fname}.json'; write(path, data)
-    manifest['geo_' + fname] = {'path': path, 'bytes': len(data), 'hash': hashlib.sha256(data).hexdigest()[:10], 'json': True}
-    module = module.replace(mm.group(0), f'const {var}=GEO.{fname};\n', 1)
+# JSON literals -> assets/geometry/<name>.json (data URIs replaced by "asset:<key>")
+for var, s0, s1, obj in literals:
+    literal = html[s0:s1]
+    for uri, key in uri_key.items():
+        if uri in literal: literal = literal.replace('"' + uri + '"', '"asset:' + key + '"')
+    data = json.dumps(json.loads(literal), separators=(',', ':')).encode()
+    path = f'assets/geometry/{var}.json'; write(path, data)
+    manifest['geo_' + var] = {'path': path, 'bytes': len(data), 'hash': hashlib.sha256(data).hexdigest()[:10], 'json': True}
+    old = f'={html[s0:s1]};\n'; assert module.count(old) == 1, var
+    module = module.replace(old, f'=GEO.{var};\n')
 
 def sub1(old, new, count=1):
     global module
     n = module.count(old); assert n == count, (old[:80], n); module = module.replace(old, new)
 
 # Remaining data URIs -> preloaded asset URLs
-for uri, key in replacements.items():
+for uri, key in uri_key.items():
     if uri in module: module = module.replace('"' + uri + '"', f'ASSET.{key}')
 assert ';base64,' not in module
-sub1("photoLoader.load(asset.atlas,", "photoLoader.load(ASSET[asset.atlas],")
 
 # Imports: self-hosted three.js r160 via import map, plus the preloader.
 sub1("""import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
@@ -176,24 +193,23 @@ import MANIFEST from './asset-manifest.js';
 // built; the loading bar follows the bytes actually received (0-70 %).
 const {url:ASSET,json:GEO}=await preloadAssets(MANIFEST,new URL('../',import.meta.url));
 """)
-sub1("const asset_0=ASSET.soil_diff;", "const asset_0=ASSET.soil_diff;")
 sub1("// V2: byte-identical embedded assets retained once.", "// Shared soil/compost maps (loaded once, cloned per material).")
 
 # Loading progress: decoding 70-85 %, GPU preparation 88-100 % (see prepareView)
 sub1("assetManager.onProgress=(url,n,total)=>{loadBar.value=Math.max(loadBar.value,10+75*n/total);};",
      "assetManager.onProgress=(url,n,total)=>{loadBar.value=Math.max(loadBar.value,70+15*n/total);loadStage.textContent=`Decoding models and textures… ${n}/${total}`;};")
 sub1("assetManager.onLoad=()=>{assetsFinished=true;};loadBar.value=10;", "assetManager.onLoad=()=>{assetsFinished=true;};")
-sub1("assetStatus.textContent=`Embedded assets: ${loaded}/24 loaded", "assetStatus.textContent=`Assets: ${loaded}/24 loaded")
+sub1("assetStatus.textContent=`Embedded assets:", "assetStatus.textContent=`Assets:")
 
 # Steel roughness + metalness share one GPU texture (roughness is read from G, metalness from B).
-old_r = re.search(r'photoLoader\.load\(ASSET\.steel_rough,.*?\n', module).group(0)
-old_m = re.search(r'photoLoader\.load\(ASSET\.steel_metal,.*?\n', module).group(0)
+old_r = re.search(r'photoLoader\.load\(ASSET\.steel_roughnessMap,.*?\n', module).group(0)
+old_m = re.search(r'photoLoader\.load\(ASSET\.steel_metalnessMap,.*?\n', module).group(0)
 sub1(old_r + old_m, """// GPU memory: roughness (G) and metalness (B) are packed into one texture instead of two
 // 2048x2048 uploads. Both source maps are grayscale, so the sampled values are unchanged.
 const steelPack={};
 function packSteelMaps(){if(!steelPack.rough||!steelPack.metal)return;const w=steelPack.rough.width,h=steelPack.rough.height,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(steelPack.rough,0,0);const rm=g.getImageData(0,0,w,h);g.drawImage(steelPack.metal,0,0);const mm=g.getImageData(0,0,w,h);for(let i=2;i<rm.data.length;i+=4)rm.data[i]=mm.data[i];g.putImageData(rm,0,0);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;for(const m of [steel,steelLight]){m.roughnessMap=t;m.metalnessMap=t;m.color.set(0xffffff);m.roughness=1;m.metalness=1;m.needsUpdate=true;}requestRender();}
-photoLoader.load(ASSET.steel_rough,t=>{steelPack.rough=t.image;packSteelMaps();report(true);},undefined,()=>report(false));
-photoLoader.load(ASSET.steel_metal,t=>{steelPack.metal=t.image;packSteelMaps();report(true);},undefined,()=>report(false));
+photoLoader.load(ASSET.steel_roughnessMap,t=>{steelPack.rough=t.image;packSteelMaps();report(true);},undefined,()=>report(false));
+photoLoader.load(ASSET.steel_metalnessMap,t=>{steelPack.metal=t.image;packSteelMaps();report(true);},undefined,()=>report(false));
 """)
 
 # Incremental progress during GPU preparation
@@ -226,11 +242,21 @@ sub1(""" for(const items of groups.values()){
 # sorts transparent objects per object, so a merged batch changes which overlapping
 # annotation is drawn on top at a few pixels. Left out pending a decision; see README.)
 
+# Optional: swap the default camera lens (Natural <-> Wide).
+if FLIP_LENS:
+    cur = re.search(r"let lensMode='(natural|wide)';", module).group(1); new = 'wide' if cur == 'natural' else 'natural'
+    sub1(f"let lensMode='{cur}';", f"let lensMode='{new}';")
+    lbl = {'natural': 'Natural', 'wide': 'Wide'}
+    oldb = f'aria-pressed="{str(cur == "wide").lower()}" title="Switch between natural and wide-angle perspective">View: {lbl[cur]}</button>'
+    assert body.count(oldb) == 1
+    body = body.replace(oldb, f'aria-pressed="{str(new == "wide").lower()}" title="Switch between natural and wide-angle perspective">View: {lbl[new]}</button>')
+    print(f'default lens: {cur} -> {new}')
+
 # Optional debugging/testing hook (?debug in the URL); no effect otherwise.
 hook = open(os.path.join(os.path.dirname(__file__), 'debug_hook.js'), encoding='utf-8').read()
 sub1("new ResizeObserver(resize).observe(viewport);", "if(new URLSearchParams(location.search).has('debug')){" + hook.strip() + "}\nnew ResizeObserver(resize).observe(viewport);")
 
-write('js/main.js', '// Agrivoltaic Solar Nursery walkthrough v2.3 - application module.\n// Extracted from solar_nursery_walkthrough.html; see README.md for structure.\n' + module)
+write('js/main.js', '// Agrivoltaic Solar Nursery walkthrough - application module.\n// Extracted from solar_nursery_walkthrough.html; see README.md for structure.\n' + module)
 write('js/asset-manifest.js', '// Generated by tools/build_from_original.py: path, size in bytes and content hash per asset.\nexport default ' + json.dumps(manifest, indent=1) + ';\n')
 
 index = f"""<!doctype html>
@@ -258,6 +284,6 @@ if os.path.exists(dst): shutil.rmtree(dst)
 shutil.copytree(vendor, dst)
 
 print('\nasset, base64 chars in original, decoded bytes, published bytes')
-for r in size_report: print(' ', r)
+for r in size_report: print(' ', r[0], r[2], '->', r[3], r[4])
 tb64 = sum(r[1] for r in size_report); traw = sum(r[2] for r in size_report); tout = sum(r[3] for r in size_report)
 print(f'totals: base64 {tb64/1e6:.2f} MB, decoded {traw/1e6:.2f} MB, published {tout/1e6:.2f} MB')
