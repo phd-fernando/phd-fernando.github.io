@@ -255,24 +255,41 @@ if FLIP_LENS:
 
 # Web-edition interface (--web-ui): short intro screen, new defaults, Row 1 auto tour.
 if WEB_UI:
-    intro = ('<article><h1>Agrivoltaic Solar Nursery</h1><h2>An interactive 3D walkthrough</h2>'
-             '<p>Walk through a hypothetical farm where solar panels and nursery plants share the same land.</p>'
-             '<h3>How to move</h3><ul class="growingLegend">'
-             '<li><strong>Computer:</strong> W A S D or arrow keys to walk · move the mouse to look · Esc frees the mouse.</li>'
-             '<li><strong>Phone or tablet:</strong> joystick to walk · drag the screen to look.</li>'
-             '<li><strong>Auto tour:</strong> press <em>Auto tour: Row 1</em> to walk around the first row of panels hands-free. Any movement key or the joystick stops it.</li>'
-             '</ul><div id="loadingStatus">')
+    intro = ('<article><h1>Agrivoltaic Solar Nursery</h1><div class="ctl">'
+             '<div class="ctlRow" aria-label="Walk: W A S D or arrow keys; joystick on touch screens"><span class="ico">🚶</span>'
+             '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span class="sep">/</span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span class="sep">/</span><span class="ico">🕹️</span></div>'
+             '<div class="ctlRow" aria-label="Look: move the mouse; drag on touch screens"><span class="ico">👁️</span>'
+             '<span class="ico">🖱️</span><span class="sep">/</span><span class="ico">👆</span><span class="sep">↔</span></div>'
+             '<div class="ctlRow" aria-label="Automatic tour around solar array 1"><span class="ico">🔄</span><kbd>Auto tour: Row 1</kbd></div>'
+             '</div><div id="loadingStatus">')
     body, n = re.subn(r'<article>.*?<div id="loadingStatus">', intro, body, count=1, flags=re.S); assert n == 1
+    olde = "document.getElementById('loadStage').textContent='Graphics"; assert body.count(olde) == 1
+    body = body.replace(olde, "document.getElementById('loadingStatus').classList.add('error');" + olde)
     oldb = '<button id="enter">Enter walkthrough</button>'; assert body.count(oldb) == 1
     body = body.replace(oldb, oldb + '<button id="autoTour" aria-pressed="false" title="Walk automatically around solar array 1">Auto tour: Row 1</button>')
     tour = open(os.path.join(os.path.dirname(__file__), 'auto_tour.js'), encoding='utf-8').read().strip()
     sub1("function animate(now){", tour + "\nfunction animate(now){")
     sub1("advanceSolarTime(Math.min(elapsed,1));\n", "advanceSolarTime(Math.min(elapsed,1));stepTour(dt);\n")
     sub1("document.querySelector('#reset').onclick=()=>{enter();", "document.querySelector('#reset').onclick=()=>{setTour(false);enter();")
-    # Defaults: measurement labels OFF, ground areas (colours + their labels) OFF, time animation ON. Applied by the
-    # buttons' own handlers just before the "press any key" gate, so state and labels stay in step.
-    sub1(" await new Promise(resolve=>{const enter=", " if(measurementGroup.visible)setMeasurements(false);if(groundOverlay.visible)zoneButton.click();if(!animateSolarTime)animateTimeButton.click();\n await new Promise(resolve=>{const enter=")
-    print('web UI: intro simplified, measurements OFF, ground areas OFF, animate time ON, auto tour added')
+    sub1("loadStage.textContent=\"Graphics preparation failed.", "document.getElementById('loadingStatus').classList.add('error');loadStage.textContent=\"Graphics preparation failed.")
+    sub1("detail.textContent='Press any key, click or tap anywhere to begin exploring.';", "detail.textContent='▶ Press any key or tap';")
+    # Defaults: ground areas (colours + their labels) OFF, time animation ON (measurements stay ON as in
+    # the master copy). Applied by the buttons' own handlers just before the "press any key" gate.
+    sub1(" await new Promise(resolve=>{const enter=", " if(groundOverlay.visible)zoneButton.click();if(!animateSolarTime)animateTimeButton.click();\n await new Promise(resolve=>{const enter=")
+    style += ('\n/* Web edition: compact intro screen (title, control symbols, progress bar only) */\n'
+              '#loadingScreen article{text-align:center;width:min(600px,100%)}\n'
+              '#loadingScreen .ctl{display:grid;gap:12px;margin:26px 0 10px;justify-items:center}\n'
+              '#loadingScreen .ctlRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}\n'
+              '#loadingScreen .ico{font-size:24px;line-height:1}\n'
+              '#loadingScreen .ctlRow>.ico:first-child{margin-right:10px}\n'
+              '#loadingScreen .sep{color:#86a493;margin:0 4px}\n'
+              '#loadingScreen kbd{font:600 14px/1 system-ui,sans-serif;min-width:30px;padding:7px 8px;border:1px solid #5d7a69;border-bottom-width:3px;border-radius:6px;background:#1f342b;color:#eef5ef}\n'
+              '#loadingStatus{border-top:0;min-height:0;margin-top:14px;padding-top:0}\n'
+              '#loadingStatus #loadStage{display:none}#loadingStatus.error #loadStage{display:block}\n'
+              '@media (max-width:520px){#loadingScreen kbd{min-width:22px;padding:5px 5px;font-size:12px}#loadingScreen .ctlRow{gap:4px}#loadingScreen .ico{font-size:20px}#loadingScreen .sep{margin:0 1px}#loadingScreen .ctlRow>.ico:first-child{margin-right:4px}}\n'
+              '#loadingStatus #loadDetail{display:none}#loadingStatus.ready #loadDetail{display:block}\n')
+    write('css/app.css', '/* Styles extracted unchanged from solar_nursery_walkthrough.html */\n' + style)
+    print('web UI: compact intro, ground areas OFF, animate time ON, auto tour (counterclockwise, smooth corners)')
 
 # Optional debugging/testing hook (?debug in the URL); no effect otherwise.
 hook = open(os.path.join(os.path.dirname(__file__), 'debug_hook.js'), encoding='utf-8').read()

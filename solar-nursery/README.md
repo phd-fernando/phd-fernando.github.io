@@ -109,14 +109,16 @@ The web edition opens with the **Wide** lens. The master copy opens with Natural
 
 These changes apply only to the web edition. The master copy in `original/` is unchanged.
 
-- **Intro screen:** shortened to a one-line description and the controls. The real progress bar and the "press any key, click or tap" gate are kept.
+- **Intro screen:** shows only the title, the controls as key caps and symbols, and the progress bar. When loading finishes, "▶ Press any key or tap" appears and the gate is kept. Load-stage text appears only if loading fails.
 - **Defaults at start:**
-  - Measurements: OFF
   - Ground areas (colours and their labels): OFF
   - Animate time: ON
+  - Measurements: ON, as in the master copy
 
-  The defaults are set by triggering each button's own handler just before the gate, so the buttons and the scene always agree.
-- **Auto tour: Row 1:** walks a loop around solar array 1 with collision on: entrance road → east end → the aisle between arrays 1 and 2 → west end. The loop takes about 55 s at the default walking speed.
+  These defaults are set by triggering each button's own handler just before the gate.
+- **Auto tour: Row 1:** walks a counterclockwise loop around solar array 1, seen from above with collision on: the west end, then the aisle between arrays 1 and 2, then the east end, then the entrance road. One loop takes about 55 s at the default walking speed.
+  - Corners are rounded by averaging the path over ±3 ft.
+  - The heading aims 7 ft ahead along the path, so the view turns while walking and never stops to rotate.
   - The tour speed is 0.4 × the walking-speed slider, with a minimum of 3 ft/s.
   - Any movement key, the joystick, Aerial overview or Reset position stops it.
   - The route is defined in `tools/auto_tour.js` (`tourPath`, x/z in feet).

@@ -984,8 +984,8 @@ async function prepareView(){
  renderer.render(scene,camera);renderer.getContext().finish();
  loadBar.value=100;loadStage.textContent='Environment ready — 100%';
  const screen=document.getElementById('loadingScreen');
- const detail=document.getElementById('loadDetail');detail.textContent='Press any key, click or tap anywhere to begin exploring.';document.getElementById('loadingStatus').classList.add('ready');if(assetErrors||failed)detail.textContent+=' (Some assets failed to load; fallbacks are in use.)';
- if(measurementGroup.visible)setMeasurements(false);if(groundOverlay.visible)zoneButton.click();if(!animateSolarTime)animateTimeButton.click();
+ const detail=document.getElementById('loadDetail');detail.textContent='▶ Press any key or tap';document.getElementById('loadingStatus').classList.add('ready');if(assetErrors||failed)detail.textContent+=' (Some assets failed to load; fallbacks are in use.)';
+ if(groundOverlay.visible)zoneButton.click();if(!animateSolarTime)animateTimeButton.click();
  await new Promise(resolve=>{const enter=e=>{if(e.type==='keydown'&&e.repeat)return;e.preventDefault();e.stopImmediatePropagation();window.removeEventListener('keydown',enter,true);screen.removeEventListener('click',enter,true);resolve();};window.addEventListener('keydown',enter,true);screen.addEventListener('click',enter,true);});
  for(const k of Object.keys(keys))keys[k]=false;
  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -993,17 +993,21 @@ async function prepareView(){
 }
 document.addEventListener("visibilitychange",()=>{last=performance.now();requestRender();});
 document.addEventListener('click',requestRender,true);document.addEventListener('input',requestRender,true);document.addEventListener('change',requestRender,true);
-const tourPath=[[-7,-38],[103,-38],[103,-10],[-7,-10]],tourButton=document.querySelector('#autoTour');let tour=false,tourLeg=0;
+const tourPath=[[-7,-38],[-7,-10],[103,-10],[103,-38]],tourButton=document.querySelector('#autoTour');let tour=false,tourS=0;
+const tourSeg=tourPath.map((p,i)=>{const q=tourPath[(i+1)%tourPath.length];return Math.hypot(q[0]-p[0],q[1]-p[1])}),tourLen=tourSeg.reduce((a,b)=>a+b,0);
+function tourPoint(s){s=((s%tourLen)+tourLen)%tourLen;for(let i=0;i<tourPath.length;i++){if(s<=tourSeg[i]){const p=tourPath[i],q=tourPath[(i+1)%tourPath.length],t=s/tourSeg[i];return [p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]}s-=tourSeg[i]}return tourPath[0]}
+// Rounded corners: average the path over a +-3 ft window, so the walker curves through each corner.
+function tourPos(s){let x=0,z=0;for(let k=-3;k<=3;k+=.5){const p=tourPoint(s+k);x+=p[0];z+=p[1]}return [x/13,z/13]}
+// Heading aims 7 ft ahead along the path, so turning starts before a corner and continues while walking.
+function tourYaw(){const p=tourPos(tourS+7);return Math.atan2(-(p[0]-camera.position.x),-(p[1]-camera.position.z))}
 function setTour(on){if(on===tour)return;tour=on;tourButton.textContent=on?'Auto tour: ON':'Auto tour: Row 1';tourButton.setAttribute('aria-pressed',String(on));
- if(on){enter();camera.position.set(tourPath[0][0],playerHeight,tourPath[0][1]);tourLeg=1;yaw=-Math.PI/2;pitch=-.05;setLook();updateLocation();status.textContent='Auto tour · walking around solar array 1 · any movement key or the joystick stops it';}
+ if(on){enter();tourS=0;const p=tourPos(0);camera.position.set(p[0],playerHeight,p[1]);yaw=tourYaw();pitch=-.05;setLook();updateLocation();status.textContent='Auto tour · walking around solar array 1 · any movement key or the joystick stops it';}
  else status.textContent='Auto tour stopped · WASD / arrows · mouse or touch to look';requestRender();}
 tourButton.onclick=()=>setTour(!tour);
 function stepTour(dt){if(!tour)return;if(overview||!walk){setTour(false);return}
  if(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright||joy.x||joy.y){setTour(false);return}
- let [tx,tz]=tourPath[tourLeg],dx=tx-camera.position.x,dz=tz-camera.position.z,d=Math.hypot(dx,dz);
- if(d<.25){tourLeg=(tourLeg+1)%tourPath.length;[tx,tz]=tourPath[tourLeg];dx=tx-camera.position.x;dz=tz-camera.position.z;d=Math.hypot(dx,dz)}
- const step=Math.min(d,Math.max(3,moveSpeed*.4)*dt);if(d>0)moveWithCollision(dx/d*step,dz/d*step);
- const a=Math.atan2(-dx,-dz)-yaw,turn=Math.atan2(Math.sin(a),Math.cos(a));yaw+=turn*Math.min(1,dt*2.5);setLook();updateLocation();requestRender();}
+ tourS=(tourS+Math.max(3,moveSpeed*.4)*dt)%tourLen;const p=tourPos(tourS);moveWithCollision(p[0]-camera.position.x,p[1]-camera.position.z);
+ const a=tourYaw()-yaw,turn=Math.atan2(Math.sin(a),Math.cos(a));yaw+=turn*Math.min(1,dt*3);setLook();updateLocation();requestRender();}
 function animate(now){requestAnimationFrame(animate);const elapsed=Math.max(0,(now-last)/1000);const dt=Math.min(.04,elapsed);last=now;advanceSolarTime(Math.min(elapsed,1));stepTour(dt);
 
  if(walk&&!overview){let f=0,s=0;if(keys.w||keys.arrowup)f+=1;if(keys.s||keys.arrowdown)f-=1;if(keys.d||keys.arrowright)s+=1;if(keys.a||keys.arrowleft)s-=1;f-=joy.y;s+=joy.x;const len=Math.hypot(f,s);if(len>1){f/=len;s/=len}const speed=moveSpeed*dt;if(f||s){const x=camera.position.x,z=camera.position.z;moveWithCollision((-Math.sin(yaw)*f+Math.cos(yaw)*s)*speed,(-Math.cos(yaw)*f-Math.sin(yaw)*s)*speed);if(x!==camera.position.x||z!==camera.position.z){updateLocation();requestRender();}}}
@@ -1016,4 +1020,4 @@ if(new URLSearchParams(location.search).has('debug')){window.__dbg={camera,scene
  labelTexts:()=>{const a=[];measurementGroup.traverse(o=>{const m=o.material?.map;if(m?.userData?.labelText)a.push(m.userData.climate?m.userData.labelText+'/'+m.userData.comparison:unitText(m.userData.labelText))});return a.join('\n')},
  signature:()=>{let meshes=0,inst=0,verts=0,mats=new Set(),texs=new Set();scene.traverse(o=>{if(!o.isMesh&&!o.isSprite&&!o.isLine)return;meshes++;inst+=o.isInstancedMesh?o.count:1;verts+=o.geometry.attributes.position.count;for(const m of [].concat(o.material)){mats.add(m.type+m.color?.getHexString());for(const v of Object.values(m))if(v?.isTexture)texs.add(v.image?.width+'x'+v.image?.height)}});return {meshes,inst,verts,materialKinds:mats.size,textureSizes:[...texs].sort().join(' ')}}
 };}
-new ResizeObserver(resize).observe(viewport);resize();prepareView().catch(e=>{console.error(e);loadStage.textContent="Graphics preparation failed. Try reloading or using a device with more graphics memory.";});
+new ResizeObserver(resize).observe(viewport);resize();prepareView().catch(e=>{console.error(e);document.getElementById('loadingStatus').classList.add('error');loadStage.textContent="Graphics preparation failed. Try reloading or using a device with more graphics memory.";});
