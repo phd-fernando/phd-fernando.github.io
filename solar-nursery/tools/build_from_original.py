@@ -84,7 +84,7 @@ DATA_RE = re.compile(r'data:([\w/+.-]+);base64,([A-Za-z0-9+/=]+)')
 
 # Large JSON-compatible literals in the module (geometry, material tables...). Data URIs
 # inside them become "asset:<key>" strings, resolved to URLs by js/preload.js.
-LIT_RE = re.compile(r'\n(?:const|let) (\w+)=([\[{].*?);\n')
+LIT_RE = re.compile(r'(?m)^(?:const|let) (\w+)=([\[{].*?);$')
 literals = []
 for m in LIT_RE.finditer(html):
     try: obj = json.loads(m.group(2))

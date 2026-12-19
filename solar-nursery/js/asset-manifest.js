@@ -242,6 +242,12 @@ export default {
   "hash": "a9cc59ff3a",
   "json": true
  },
+ "geo_optimizedHibiscusLevels": {
+  "path": "assets/geometry/optimizedHibiscusLevels.json",
+  "bytes": 268100,
+  "hash": "5ec4f59d4b",
+  "json": true
+ },
  "geo_workerPoseData": {
   "path": "assets/geometry/workerPoseData.json",
   "bytes": 1322089,
@@ -264,6 +270,12 @@ export default {
   "path": "assets/geometry/pickupMaterialData.json",
   "bytes": 1350,
   "hash": "aa430a80d7",
+  "json": true
+ },
+ "geo_pickupParts": {
+  "path": "assets/geometry/pickupParts.json",
+  "bytes": 883740,
+  "hash": "e5ef3b6e73",
   "json": true
  },
  "geo_perimeterAsset": {
