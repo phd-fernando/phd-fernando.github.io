@@ -23,6 +23,7 @@ import oxipng
 import OpenEXR
 
 src, out, vendor = sys.argv[1], sys.argv[2], sys.argv[3]
+if os.path.realpath(out)==os.path.dirname(os.path.dirname(os.path.realpath(__file__))): raise ValueError("Build to a separate staging directory")
 FLIP_LENS = '--flip-default-lens' in sys.argv
 WEB_UI = '--web-ui' in sys.argv
 html = open(src, encoding='utf-8').read()
@@ -326,3 +327,20 @@ print('\nasset, base64 chars in original, decoded bytes, published bytes')
 for r in size_report: print(' ', r[0], r[2], '->', r[3], r[4])
 tb64 = sum(r[1] for r in size_report); traw = sum(r[2] for r in size_report); tout = sum(r[3] for r in size_report)
 print(f'totals: base64 {tb64/1e6:.2f} MB, decoded {traw/1e6:.2f} MB, published {tout/1e6:.2f} MB')
+
+if WEB_UI:
+    from intro import apply
+    apply(out)
+    # Preserve the v3.4 asset bundle when rebuilding from the archived master.
+    # Always use a separate staging directory for this build.
+    from pathlib import Path
+    import release34
+    source_root = Path(__file__).resolve().parents[1]
+    stage = Path(out).resolve()
+    if source_root != stage:
+        shutil.copytree(source_root/'assets/gpu', stage/'assets/gpu', dirs_exist_ok=True)
+        for name in ['steel_roughnessMap.jpg', 'steel_metalnessMap.jpg']:
+            shutil.copyfile(source_root/'assets/textures/steel'/name, stage/'assets/textures/steel'/name)
+        for name in ['js/preload.js','CREDITS.html','sw.js']:
+            shutil.copyfile(source_root/name, stage/name)
+    release34.apply(stage,stage)

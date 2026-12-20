@@ -1,0 +1,30 @@
+#loadingScreen{isolation:isolate;padding:18px;text-align:center;background:#102621}
+#loadingScreen:before{content:"";position:fixed;inset:-12px;background:linear-gradient(#081e20a8,#071b18ea),url(BACKDROP) center/cover;filter:blur(4px);z-index:-1}
+#loadingScreen article{width:min(740px,100%);min-width:0}
+#loadingScreen svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:46px}
+#loadingScreen .mark{color:#bfe5b6;width:65px}
+#loadingScreen h1{font:500 clamp(34px,6vw,62px)/1.04 Georgia,serif;letter-spacing:-.035em;margin:18px 0 12px;color:white}
+.introSub{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#d1e4da}
+.tips{display:flex;align-items:center;justify-content:center;gap:clamp(18px,6vw,68px);margin:clamp(22px,6vh,60px) auto 0;font-weight:500}
+.graphic{height:58px;display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:8px}
+.keys{display:grid;grid-template-columns:repeat(3,24px);gap:3px}
+#loadingScreen kbd{font:500 13px/22px system-ui;border:1px solid #ffffffb0;border-radius:5px}
+.keys kbd:first-child{grid-column:2}.keys kbd:nth-child(2){grid-column:1}
+#loadingScreen .touch{display:none}
+#loadingStatus{width:min(430px,100%);margin:32px auto 0;padding:0;border:0;min-height:106px}
+#loadingScreen progress{display:block;appearance:none;background:#ffffff38;height:4px;border:0;border-radius:5px;overflow:hidden;margin:0 0 22px}
+#loadBar::-webkit-progress-bar{background:transparent}
+#loadBar::-webkit-progress-value{background:#a5d6aa}
+#loadBar::-moz-progress-bar{background:#a5d6aa}
+#loadingStatus:not(.error) #loadStage{display:none}
+#choices,#finishTour{display:flex;justify-content:center;gap:10px}
+#choices{visibility:hidden}.ready #choices{visibility:visible}
+#choices button,#finishTour button{border:1px solid #c3dece80;border-radius:9px;color:white;background:#112921db;font:600 14px system-ui;min-height:46px;padding:8px 18px;flex:1;white-space:nowrap}
+#choices #explore,#finishTour #resume{background:#bde4bf;color:#112e23}
+#choices button:hover,#finishTour button:hover{filter:brightness(1.18)}
+#loadingStatus.ready #loadDetail{font:400 12px system-ui;color:#c5d5cc;margin-top:14px}
+#finishTour{position:absolute;bottom:15%;left:50%;transform:translateX(-50%);z-index:8}
+#finishTour[hidden]{display:none}
+@media(pointer:coarse){#loadingScreen .desk{display:none}#loadingScreen .touch{display:inline-block}}
+@media(max-width:520px){.tips{font-size:12px;gap:15px}.keys+.keys{display:none}#choices button,#finishTour button{font-size:12px;padding:6px 8px}.introSub{font-size:10px}}
+@media(max-height:500px){#loadingScreen .mark{display:none}#loadingScreen h1{font-size:32px;margin:0 0 6px}.tips,#loadingStatus{margin-top:14px}#loadingScreen progress{margin-bottom:12px}.graphic{margin-bottom:2px}}

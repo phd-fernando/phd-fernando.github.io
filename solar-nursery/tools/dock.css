@@ -1,0 +1,49 @@
+#app{--glass:#0f2724f2;--edge:1px solid #ffffff32;--mint:#bee5c5}
+#app button{cursor:pointer;font:550 13px system-ui;color:#f4fbf7;background:#ffffff0b;border:var(--edge);padding:8px;border-radius:8px;min-height:38px}
+#app button:hover{background:#ffffff24}
+#app button[aria-pressed=true],#app button.active{color:#132e25;background:var(--mint)}
+#modes,#app #quick,#drawer,#app #solarClock,#app #measurePanel,#app #climate,#app #finishTour{background:var(--glass);border:var(--edge);border-radius:14px;box-shadow:0 4px 20px #0a201e22}
+#modes,#app #quick{display:flex;position:absolute;top:14px;right:14px;gap:3px;padding:4px;z-index:20}
+#modes{left:50%;right:auto;transform:translateX(-50%)}
+#app #quick button,#modes button{border:none;background:transparent;min-width:0;padding:0 13px;height:38px}
+#quick svg{width:22px;vertical-align:middle;stroke:currentColor;fill:none;stroke-width:1.6}
+#drawer,#app #climate,#app #measurePanel{position:absolute;right:14px;left:auto;top:72px!important;bottom:auto;width:min(352px,calc(100% - 28px));max-height:calc(100dvh - 86px);overflow:auto;overscroll-behavior:contain;padding:14px;z-index:25;pointer-events:auto;scrollbar-width:thin}
+#app #climate{font-size:13px}
+#app #climate label{display:block;margin:12px 0}
+#app #climate select,#app #climate input[type=date]{background:#203c35;border:var(--edge);padding:6px;border-radius:6px}
+#bar{display:flex;align-items:center;justify-content:space-between;font-size:17px}
+#bar button{width:38px;font-size:18px}
+#drawer h3{font:600 11px system-ui;letter-spacing:.14em;color:#b8ccbf;text-transform:uppercase;margin:16px 0 8px}
+#drawer #controls,#filters,#effects,#navTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:none;padding:0;margin-top:7px}
+#drawer #controls button{height:auto;width:100%;min-width:0;white-space:normal;font-size:12px}
+#controls>*:not(button),#app #measure,#app #enter{display:none}
+#app #solarClock{top:14px;left:14px;bottom:auto;width:155px;padding:10px;pointer-events:auto;cursor:pointer;font-size:12px}
+#clockPhase{color:#c6dbce}
+#app #solarClock:not(.expanded)>:not(#solarClockTop){display:none}
+#app #solarClock:not(.expanded){width:135px;padding:13px}
+#app #finishTour{padding:6px}
+#app #finishTour button{background:#254739}
+#app #finishTour #resume{background:var(--mint);color:#142d22}
+body.clean #modes,body.clean #solarClock,body.clean #quick button:not(#cleanToggle),body.clean #drawer{display:none!important}
+#app #measurePanel{padding:18px;font-size:14px}
+#measurePanel button{float:right;width:38px}
+@media(max-width:780px){
+ #modes{left:8px;transform:none}
+ #app #quick,#modes{top:8px;right:8px}
+ #modes{right:auto}
+ #app #quick button,#modes button{padding:0 8px;font-size:12px}
+ #app #solarClock{top:64px;left:8px;font-size:11px}
+ #app #solarClock:not(.expanded){width:115px;padding:9px}
+ #app #solarClock.expanded{max-height:calc(100dvh - 208px);overflow:auto}
+ #app #finishTour{bottom:150px}
+ body:has(#drawer:not([hidden])) #solarClock{display:none}
+ #drawer,#app #climate,#app #measurePanel{top:62px!important;max-height:calc(100dvh - 70px)}
+}
+@media(max-width:470px){#app #quick #cleanToggle{display:none}body.clean #app #quick #cleanToggle{display:block}#app #quick button,#modes button{padding:0 6px;font-size:11px}#quick svg{width:18px}}
+#app header{display:none}
+#app #solarClock.expanded{width:183px}
+#app #solarClock.expanded #clockWeather{font-size:12px;line-height:1.55}
+#app #solarClock.expanded small{display:block;line-height:1.25;margin-top:5px}
+@media(max-width:850px){#app #quick button{padding:0 7px}}
+@media(max-width:420px){#app #solarClock.expanded{width:155px}#app #solarClock.expanded #clockWeather{font-size:10px}}
+#app #climate svg{height:16px;width:16px;vertical-align:middle;stroke:currentColor;fill:none;stroke-width:1.7}

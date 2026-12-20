@@ -1,15 +1,56 @@
-const tourPath=[[-7,-38],[-7,-10],[103,-10],[103,-38]],tourButton=document.querySelector('#autoTour');let tour=false,tourS=0;
-const tourSeg=tourPath.map((p,i)=>{const q=tourPath[(i+1)%tourPath.length];return Math.hypot(q[0]-p[0],q[1]-p[1])}),tourLen=tourSeg.reduce((a,b)=>a+b,0);
-function tourPoint(s){s=((s%tourLen)+tourLen)%tourLen;for(let i=0;i<tourPath.length;i++){if(s<=tourSeg[i]){const p=tourPath[i],q=tourPath[(i+1)%tourPath.length],t=s/tourSeg[i];return [p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]}s-=tourSeg[i]}return tourPath[0]}
-// Rounded corners: average the path over a +-3 ft window, so the walker curves through each corner.
-function tourPos(s){let x=0,z=0;for(let k=-3;k<=3;k+=.5){const p=tourPoint(s+k);x+=p[0];z+=p[1]}return [x/13,z/13]}
-// Heading aims 7 ft ahead along the path, so turning starts before a corner and continues while walking.
-function tourYaw(){const p=tourPos(tourS+7);return Math.atan2(-(p[0]-camera.position.x),-(p[1]-camera.position.z))}
-function setTour(on){if(on===tour)return;tour=on;tourButton.textContent=on?'Auto tour: ON':'Auto tour: Row 1';tourButton.setAttribute('aria-pressed',String(on));
- if(on){enter();tourS=0;const p=tourPos(0);camera.position.set(p[0],playerHeight,p[1]);yaw=tourYaw();pitch=-.05;setLook();updateLocation();status.textContent='Auto tour · walking around solar array 1 · any movement key or the joystick stops it';}
- else status.textContent='Auto tour stopped · WASD / arrows · mouse or touch to look';requestRender();}
+// Distance along the unrounded rectangle, in feet. Ease through each bend.
+const tourButton=document.querySelector('#autoTour'), finishPanel=document.querySelector('#finishTour');
+let tour=false,tourTime=0;
+function tourPos(s){
+ const ramp=x=>x<=-4?0:x>=4?x:(x+4)**2/16;
+ return [-5+ramp(s-37)-ramp(s-145)-ramp(s-182),-47+s-ramp(s-37)-ramp(s-145)+ramp(s-182)];
+}
+// Distance, yaw and pitch. Look across the entrance, into the pump, then along the crops.
+const gaze=[[0,-90,-3],[10,-127,-7],[16,-165,-9],[20,-143,-16],[24,-120,-21],[31,-142,-10],[41,-90,-5],[53,-68,-15],[60,-93,-9],[70,-109,-17],[80,-90,-5],[95,-72,-19],[102,-92,-9],[119,-90,-4],[138,-80,-7],[151,0,-6],[160,29,-9],[172,8,-3],[186,60,-4],[199,71,-6],[216,65,-5],[238,62,-7],[253,78,-4],[269,57,-2],[277,100,-3],[290,270,-3]];
+function aim(s){
+ const i=gaze.findIndex(p=>p[0]>=s),a=gaze[Math.max(0,i-1)],b=gaze[i];
+ const t=THREE.MathUtils.smoothstep(s,a[0],b[0]);
+ yaw=THREE.MathUtils.degToRad(THREE.MathUtils.lerp(a[1],b[1],t));
+ pitch=THREE.MathUtils.degToRad(THREE.MathUtils.lerp(a[2],b[2],t));setLook();
+}
+const timeline=[[0,0]];
+for(let i=1;i<=2900;i++){
+ const s=i/10,near=(center,r)=>THREE.MathUtils.smoothstep(Math.abs(s-center),r,r+4);
+ const speed=Math.min(4, ...[10,24,53,95].map(c=>2.5+1.5*near(c,3)),...[37,145,182,284].map(c=>3+near(c,4)));
+ const t=timeline.at(-1)[0]+.1/speed;
+ timeline.push([t,s]);if([10,24,95,290].includes(s))timeline.push([t+1.25,s]);
+}
+const duration=timeline.at(-1)[0];
+function tourClock(){
+ const h=Math.round((9+8*tourTime/duration)*20)/20;
+ if(+timeSlider.value!==h){timeSlider.value=h;updateSun();refreshGroundZones();}
+}
+function setTour(on){
+ finishPanel.hidden=true;
+ if(on===tour)return;
+ tour=on;tourButton.textContent=on?'Stop tour':'Guided tour';tourButton.setAttribute('aria-pressed',String(on));
+ crosshair.style.display=on?'none':'block';
+ if(on){
+  document.exitPointerLock?.();overview=false;walk=true;applyCameraLens();prompt.style.display='none';
+  tourTime=0;last=performance.now();camera.position.set(-5,playerHeight,-47);aim(0);tourClock();updateLocation();
+  status.textContent='Guided tour · Move to take control';
+ }else{resetSolarAnimation();status.textContent='Explore freely';}
+ requestRender();
+}
 tourButton.onclick=()=>setTour(!tour);
-function stepTour(dt){if(!tour)return;if(overview||!walk){setTour(false);return}
- if(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright||joy.x||joy.y){setTour(false);return}
- tourS=(tourS+Math.max(3,moveSpeed*.4)*dt)%tourLen;const p=tourPos(tourS);moveWithCollision(p[0]-camera.position.x,p[1]-camera.position.z);
- const a=tourYaw()-yaw,turn=Math.atan2(Math.sin(a),Math.cos(a));yaw+=turn*Math.min(1,dt*3);setLook();updateLocation();requestRender();}
+document.querySelector('#replay').onclick=()=>setTour(true);
+document.querySelector('#resume').onclick=()=>setTour(false);
+for(const el of [timeSlider,solarMode,animateTimeButton])el.addEventListener(el===animateTimeButton?'click':'input',()=>setTour(false),true);
+renderer.domElement.addEventListener('pointerdown',()=>setTour(false));
+pad.addEventListener('pointerdown',()=>setTour(false));
+document.addEventListener('keydown',e=>{if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','escape'].includes(e.key.toLowerCase()))setTour(false)});
+function stepTour(dt){
+ if(!tour||document.hidden)return;
+ tourTime=Math.min(duration,tourTime+dt);
+ let lo=0,hi=timeline.length-1;
+ while(hi-lo>1){const m=(hi+lo)>>1;if(timeline[m][0]<tourTime)lo=m;else hi=m}
+ const [t0,s0]=timeline[lo],[t1,s1]=timeline[hi],s=THREE.MathUtils.lerp(s0,s1,(tourTime-t0)/(t1-t0));
+ const [x,z]=tourPos(s);moveWithCollision(x-camera.position.x,z-camera.position.z);
+ aim(s);tourClock();updateLocation();
+ if(tourTime>=duration){setTour(false);finishPanel.hidden=false}
+}
