@@ -1413,7 +1413,7 @@ pad.addEventListener('pointermove',e=>{if(e.pointerId===padId)moveJoy(e)});
 function moveJoy(e){const r=pad.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.max(1,Math.hypot(dx,dy)),f=Math.min(1,42/len);joy.x=dx/42*f;joy.y=dy/42*f;stick.style.transform=`translate(${joy.x*34}px,${joy.y*34}px)`}
 function releaseJoy(){padId=null;joy={x:0,y:0};stick.style.transform=''}
 pad.addEventListener('pointerup',releaseJoy);pad.addEventListener('pointercancel',releaseJoy);
-function updateLocation(){const p=camera.position;let nearest='Solar farm grounds';if(p.z<-33)nearest='Access road / entrance';if(p.z<-58&&p.x>68)nearest=p.x>82.5?'Open shaded rest area':'Restroom';for(let i=0;i<rows.length;i++){if(Math.abs(p.z-rows[i])<7.5)nearest='Under solar array '+(i+1);else if(i<3&&p.z>rows[i]+7&&p.z<rows[i]+19)nearest='Between arrays '+(i+1)+' and '+(i+2)}document.querySelector('#location').textContent=nearest}
+function updateLocation(){const p=camera.position;let nearest='Solar farm grounds';if(p.z<-33)nearest='Access road / entrance';if(p.z<-58&&p.x>68)nearest=p.x>82.5?'Open shaded rest area':'Restroom';for(let i=0;i<rows.length;i++){if(Math.abs(p.z-rows[i])<7.5)nearest='Under solar array '+(i+1);else if(i<3&&p.z>rows[i]+7&&p.z<rows[i]+19)nearest='Between arrays '+(i+1)+' and '+(i+2)}const place=document.querySelector('#location');if(place.textContent!==nearest)place.textContent=nearest}
 // Date/time and latitude driven sun position. Seasonal declination is set to a representative summer day.
 const timeSlider=document.querySelector('#timeSlider'),latSlider=document.querySelector('#latSlider');
 const animateTimeButton=document.querySelector('#animateTime'),solarDate=document.querySelector('#solarDate'),solarMode=document.querySelector('#solarMode');let animateSolarTime=false,solarElapsed=0,solarStart=0;
@@ -1508,7 +1508,7 @@ async function prepareView(){
  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
  for(const u of Object.values(ASSET))if(u.startsWith('blob:'))URL.revokeObjectURL(u);document.body.classList.remove('loading');document.getElementById('app').inert=false;document.getElementById('loadingScreen').hidden=true;ready=true;if(guided==='guide')startLesson();last=performance.now();if(assetErrors||failed)status.textContent+=' · Some assets failed to load';requestAnimationFrame(animate);
 }
-document.addEventListener("visibilitychange",()=>{last=performance.now();requestRender();});
+document.addEventListener("visibilitychange",()=>{last=performance.now();frameMean=1/60;requestRender();});
 document.addEventListener('click',requestRender,true);document.addEventListener('input',requestRender,true);document.addEventListener('change',requestRender,true);
 // Distance along the unrounded rectangle, in feet. Ease through each bend.
 const tourButton=document.querySelector('#autoTour'), finishPanel=document.querySelector('#finishTour');
@@ -1586,14 +1586,28 @@ function stepTour(dt){
  if(tourTime>=duration){setTour(false);finishPanel.hidden=false}
 }
 
-function animate(now){requestAnimationFrame(animate);if(document.hidden)return;const elapsed=Math.max(0,(now-last)/1000);const dt=Math.min(.04,elapsed);last=now;if(edu.on)runLesson(Math.min(elapsed,1));else if(tour)stepTour(Math.min(elapsed,1));else advanceSolarTime(Math.min(elapsed,1));
+// Smooth camera time independently of real-time weather. Discard long stalls
+// instead of carrying a backlog into the next turn. A stable cadence passes unchanged.
+let frameMean=1/60,lessonTravel=false;
+function cameraSeconds(dt){
+ if(dt<=0)return 0;
+ const capped=Math.min(dt,.05,frameMean*1.65);
+ frameMean+=.27*(capped-frameMean);
+ return frameMean;
+}
+function animate(now){
+ requestAnimationFrame(animate);
+ if(document.hidden)return;
+ const elapsed=Math.max(0,(now-last)/1000);last=now;
+ const step=cameraSeconds(elapsed),dt=Math.min(.04,step);
+ if(edu.on)runLesson(step);else if(tour)stepTour(step);else advanceSolarTime(Math.min(elapsed,1));
 
  if(walk&&!overview&&!edu.on){let f=0,s=0;if(keys.w||keys.arrowup)f+=1;if(keys.s||keys.arrowdown)f-=1;if(keys.d||keys.arrowright)s+=1;if(keys.a||keys.arrowleft)s-=1;f-=joy.y;s+=joy.x;const len=Math.hypot(f,s);if(len>1){f/=len;s/=len}const speed=moveSpeed*dt;if(f||s){const x=camera.position.x,z=camera.position.z;moveWithCollision((-Math.sin(yaw)*f+Math.cos(yaw)*s)*speed,(-Math.cos(yaw)*f-Math.sin(yaw)*s)*speed);if(x!==camera.position.x||z!==camera.position.z){updateLocation();requestRender();}}}
  nature(now);
- if(renderDirty){if(walk&&!overview&&(tour||keys.w||keys.s||keys.a||keys.d||keys.arrowup||keys.arrowleft||keys.arrowright||keys.arrowdown||joy.x||joy.y))adapt(elapsed);
+ if(renderDirty){if(walk&&!overview&&((edu.on&&!edu.paused&&lessonTravel)||tour||keys.w||keys.s||keys.a||keys.d||keys.arrowup||keys.arrowleft||keys.arrowright||keys.arrowdown||joy.x||joy.y))adapt(elapsed);
  skyLayer.material.uniforms.light.value=Math.min(1,ambient.intensity/1.4);filterMarks();updatePlantLOD();renderer.render(scene,camera);renderDirty=false;}}
 function resize(){const w=Math.max(1,viewport.clientWidth),h=Math.max(1,viewport.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;applyCameraLens();}
-if(new URLSearchParams(location.search).has('debug')){window.__dbg={get marks(){return marks},formats,duration,turnStart,pumpStart,tourPos,stepTour,get elapsed(){return tourTime},camera,scene,renderer,isWalkable,requestRender,
+if(new URLSearchParams(location.search).has('debug')){window.__dbg={cameraSeconds,adapt,get marks(){return marks},formats,duration,turnStart,pumpStart,tourPos,stepTour,get elapsed(){return tourTime},camera,scene,renderer,isWalkable,requestRender,
  setPose:(x,y,z,yw,pt)=>{overview=false;walk=true;camera.position.set(x,y,z);yaw=yw;pitch=pt;setLook();updateLocation();},
  pos:()=>camera.position.toArray(),yaw:()=>yaw,
  sunState:()=>[...sun.position.toArray().map(v=>v.toFixed(3)),sun.intensity.toFixed(4),ambient.intensity.toFixed(4),renderer.toneMappingExposure.toFixed(4),sun.castShadow].join(','),
@@ -1815,7 +1829,7 @@ function adapt(dt){
  const fps=samples/totalTime;totalTime=samples=0;
  fast=fps>52?fast+1:0;
  const levels=['performance','balanced','high'],idx=levels.indexOf(graphicsQuality);
- if(fps<24||fast>=3){
+ if(fps<24||(!edu.on&&fast>=3)){
   const next=levels[THREE.MathUtils.clamp(idx+(fps<24?-1:1),0,2)];
   if(next!==graphicsQuality){graphicsQuality=next;applyGraphicsQuality()}
   else if(idx===0&&fps<24&&renderer.getPixelRatio()>.76){renderer.setPixelRatio(.75);requestRender()}
@@ -2309,7 +2323,7 @@ function present(i){
  u.lesson.scrollTop=0;
 }
 function pauseLesson(value){
- edu.paused=value;learnUI.lpause.textContent=value?'Play':'Pause';last=performance.now();
+ frameMean=1/60;edu.paused=value;learnUI.lpause.textContent=value?'Play':'Pause';last=performance.now();
  if(!value&&edu.more){edu.more=false;learnUI.lessonExtras.hidden=true;learnUI.lesson.scrollTop=0;learnUI.learn.textContent=edu.index===2?'Calculation details +':'Details +';learnUI.learn.setAttribute('aria-expanded','false')}
 }
 learnUI.learn.onclick=()=>{
@@ -2365,7 +2379,7 @@ function startLesson(){
  setTour(false);finishPanel.hidden=true;closeAll();document.exitPointerLock?.();
  edu.saved={zones:groundOverlay.visible,legends:groundLegends.visible,alpha:groundOverlay.material.opacity,marks:measurementGroup.visible,water:watering,hour:timeSlider.value,expanded:clockBox.classList.contains('expanded')};
  clockBox.classList.remove('expanded');document.body.classList.remove('clean');document.body.classList.add('lessonOn');
- edu.budget=null;edu.on=true;edu.complete=false;edu.t=0;edu.leg=0;overview=false;walk=true;applyCameraLens();crosshair.style.display='none';
+ samples=fast=totalTime=0;edu.budget=null;edu.on=true;edu.complete=false;edu.t=0;edu.leg=0;overview=false;walk=true;applyCameraLens();crosshair.style.display='none';
  tourButton.textContent='Exit tour';tourButton.setAttribute('aria-pressed','true');
  pauseLesson(false);present(-1);runLesson(0,true);
 }
@@ -2391,6 +2405,23 @@ function runLesson(dt,seek=false){
  if(at&&n===4)i=[6,7,8][part];
  if(at&&n===5)i=[17,15,16,14][part];
  if(at&&holds49[n]&&time-k.start>=holds49[n][part])i=-1;
+ // All captioned stops use a fixed pose. Keep the GPU free for foliage
+ // and drippers between camera moves. Reframe on resize, seeks or changes.
+ lessonTravel=i<0;
+ const vw=viewport.clientWidth,vh=viewport.clientHeight;
+ const lock=[n,i,part,vw,vh,metricUnits,solidLabels,lensMode,edu.more].join('/');
+ if(i>=0&&!seek&&edu.index===i&&edu.lock===lock&&edu.focus===i){
+  const starts=offsets[n],end=holds49[n]?.[part]??(starts[part+1]??(k.end-k.start));
+  const progress=Math.floor((time-k.start-starts[part])/(end-starts[part])*1000);
+  if(progress!==edu.lastProgress)u.stopProgress.value=progress/1000;
+  edu.lastProgress=progress;
+  // Follow card layout through its entrance transition and after detail toggles.
+  if(performance.now()<edu.layoutUntil || (i===7 && (time-k.start<10)!==edu.earlyWash)){
+   facts(i,time-k.start);markers(i);edu.earlyWash=time-k.start<10;
+  }
+  return;
+ }
+ edu.lock=lock;edu.lastProgress=-1;edu.layoutUntil=performance.now()+700;
  const changed=part!==edu.part;
  edu.part=part;edu.leg=n;
  const local=time-k.start,raw=k.travel?THREE.MathUtils.clamp((time-k.depart)/k.travel,0,1):1;
@@ -2462,7 +2493,7 @@ function runLesson(dt,seek=false){
   camera.updateMatrixWorld();markers(focus);
  }
  if(i===10)u.lpause.textContent='Explore';
- u.lprev.disabled=n===0&&part===0;u.lnext.textContent=i===10?'Restart ↻':'Next ›';
+ u.lprev.disabled=n===0&&part===0;const nextText=i===10?'Restart ↻':'Next ›';if(u.lnext.textContent!==nextText)u.lnext.textContent=nextText;
 
 }
 byId('quickWalk').onclick=()=>{closeAll();setTour(true)};

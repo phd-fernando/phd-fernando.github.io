@@ -1,4 +1,4 @@
-# Agrivoltaic Solar Nursery 4.11
+# Agrivoltaic Solar Nursery 4.12
 
 ## Deploy
 
@@ -90,3 +90,7 @@ The aisle measurements at the 69 ft position use depth-tested 3D dashes and end 
 ### 4.11
 
 The final camera descends along the entrance fence to the site map beside the PPE warning board behind the worker.
+
+### 4.12
+
+The guided tour uses a filtered frame interval with a maximum 50 ms step. Long stalls can extend playback. Automatic graphics settings can reduce cost while the camera moves. Manual settings stay fixed. The camera holds its pose while readers view cards. If regenerating js/main.js from the legacy 4.11 scripts, run python tools/smooth412.py once afterward. The current web files already include the changes.
