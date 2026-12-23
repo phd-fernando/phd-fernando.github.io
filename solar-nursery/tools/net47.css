@@ -1,0 +1,12 @@
+#utilities47{position:absolute;z-index:18;right:12px;bottom:max(14px,env(safe-area-inset-bottom));color:white;max-width:calc(100% - 24px);font:13px system-ui;border:var(--edge);background:#0c2423f7;padding:5px;border-radius:13px;box-shadow:0 3px 15px #0003}
+#utilities47[hidden],body.clean #utilities47,body.lessonOn #utilities47,#uBox[hidden],#uPlan[hidden]{display:none!important}
+#app #utilities47 button{width:100%;height:36px;min-height:34px;font-size:12px}
+#uBox{width:min(258px,83vw);overflow:auto;max-height:calc(100dvh - 171px);touch-action:pan-y;overscroll-behavior:contain}
+#uLayers{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:5px 0}
+#app #uLayers button{display:flex;align-items:center;gap:6px;text-align:left;padding:5px;background:#23403e;color:white;font-size:11px}
+#uLayers button[aria-pressed=false]{opacity:.56;text-decoration:line-through}
+#uLayers i{border-radius:2px;width:10px;height:10px}
+#uPlan svg{display:block;width:100%;height:min(40dvh,348px);margin-top:5px}
+#uPlan text{font:600 5.3px system-ui;fill:white;text-anchor:middle;stroke:#102d2c;stroke-width:1.2px;paint-order:stroke}
+#uBox small{display:block;font-size:11px;line-height:1.4;color:#d4e6db;padding:6px}
+@media(max-width:720px){#utilities47{bottom:8px;right:8px}#utilities47:has(#uBox:not([hidden])){bottom:auto;top:108px}#uBox{max-height:calc(100dvh - 177px)}}

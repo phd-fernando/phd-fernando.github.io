@@ -1,10 +1,10 @@
-# Solar Nursery release 3.1
+# Solar Nursery release 4.10
 
 Deploy the entire solar-nursery folder at its existing path. No build or dependency installation is needed to publish. Preserve the other website folders.
 
 The untouched original/solar_nursery_walkthrough.html is the v2.13 source for tools/build_from_original.py. Keep the original build flags --flip-default-lens --web-ui when regenerating the web code. Preserve the rest of the web folder, including preload.js, the service worker, tools and credits.
 
-To export a standalone, offline copy of the current web edition, run this from solar-nursery with Python 3.9 or newer.
+To export a standalone, offline copy of the current web edition, run this from solar-nursery with Python 3.10 or newer.
 
     python tools/pack_offline.py ../solar_nursery_walkthrough.html
 

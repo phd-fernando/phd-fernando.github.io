@@ -344,3 +344,9 @@ if WEB_UI:
         for name in ['js/preload.js','CREDITS.html','sw.js']:
             shutil.copyfile(source_root/name, stage/name)
     release34.apply(stage,stage)
+    import upgrade342
+    upgrade342.apply(stage)
+    import upgrade343
+    upgrade343.apply(stage)
+    import upgrade35
+    upgrade35.apply(stage,stage)

@@ -1,0 +1,6 @@
+.pins48{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 3px}
+#app .pins48 div{font-size:12px;gap:5px;line-height:1.15}
+.pins48 i{flex-shrink:0}
+.key48{display:flex;flex-wrap:wrap;gap:5px 13px;margin-top:5px}
+.key48 span{display:flex;align-items:center;font:600 12px system-ui}
+.key48 span:before{content:'';background:currentColor;box-shadow:0 0 5px currentColor;width:15px;height:3px;margin-right:6px;border-radius:4px}

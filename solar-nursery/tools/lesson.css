@@ -1,0 +1,129 @@
+#choices{width:min(550px,calc(100vw - 36px));position:relative;left:50%;transform:translateX(-50%);gap:7px}
+#choices button{padding:8px 12px}
+#choices #guide{background:#bde4bf;color:#112e23;order:-1}
+#choices #explore{background:#112921db;color:white}
+#choices button small{color:inherit;display:block;font-size:11px;font-weight:400;margin-top:2px}
+#app #lessonBar,#lesson,#lessonPins,#flare{position:absolute;z-index:24}
+#lesson,#lessonBar{color:#f9fcfb;background:#102824f2;border:1px solid #ffffff40;box-shadow:0 8px 30px #10282435;border-radius:14px}
+#lesson{left:18px;bottom:82px;width:min(355px,39vw);padding:18px;overflow:auto;max-height:calc(100dvh - 162px);transition:opacity .4s;line-height:1.45;opacity:0;pointer-events:none}
+#lesson.shown{opacity:1;pointer-events:auto}
+#lesson h2{font:500 25px/1.12 Georgia,serif;margin:11px 0}
+#lesson p{margin:0 0 10px;font-size:15px}
+#lessonHeader{display:flex;align-items:center;gap:8px;color:#bde4bf;text-transform:uppercase;letter-spacing:.12em;font-size:11px;font-weight:650}
+#lessonHeader svg{height:21px;width:21px;stroke:currentColor;fill:none;stroke-width:1.6}
+#lessonExtras{font-size:13px;color:#d7e4de}
+#lessonExtras a{color:#bde4bf;display:block;margin:6px 0}
+#lessonFacts{font-size:13px;display:grid;gap:4px}
+#lessonFacts div{display:flex;align-items:center;gap:7px}
+#lessonFacts b{margin-left:auto;font-weight:550;white-space:nowrap}
+#lessonFacts i,#lessonPins span{display:grid;place-items:center;border-radius:50%;background:#bee5c5;color:#102824;font:700 12px system-ui;width:19px;height:19px}
+#lessonFacts .nextFact{opacity:.56}
+#lessonFacts .dot{height:11px;width:11px}
+#app #learn{border:none;background:none;color:var(--mint);padding:0;min-height:30px;margin-top:5px}
+#lessonBar{bottom:max(14px,env(safe-area-inset-bottom));left:18px;display:flex;gap:3px;padding:6px;align-items:center}
+#app #lessonBar button{border:0;background:none;padding:5px 10px}
+#app #lessonBar button:hover{background:#ffffff24}
+#lessonBar button:disabled{opacity:.4}
+#lessonBar #lpause{color:#bee5c5;min-width:80px}
+#lessonTime{font:500 12px system-ui;font-variant-numeric:tabular-nums;padding:0 9px}
+#lesson progress{display:block;margin-top:9px;width:100%;height:4px;accent-color:#a8d9b8}
+#lessonPins,#flare{inset:0;pointer-events:none;z-index:9}
+#flare{background:radial-gradient(ellipse at 72% 16%,#fffde9 1%,#ffebbc99 32%,#ffe7ad15 80%);opacity:0}
+#lessonPins span{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;box-shadow:0 1px 6px #0007;border:1px solid white;white-space:nowrap}
+#lessonPins span.cap{width:auto;border-radius:6px;padding:0 7px;font-weight:550}
+#lessonPins svg{width:100%;height:100%;position:absolute;inset:0}
+body:not(.lessonOn) :is(#lessonBar,#lesson,#lessonPins,#flare),body.lessonOn :is(#modes,#mobile,#cleanToggle,#menu,#sectionReadout,#quick #quickWalk,#solarClockTimes,#clockWeather,#clockSky),body.lessonOn #solarClock svg{display:none!important}
+body.lessonOn #solarClock{width:135px;top:12px;bottom:auto}
+body.lessonOn #quick{top:12px}
+body.lessonOn #app #finishTour{display:none}
+#app #finishTour{max-width:96vw;flex-wrap:wrap}
+#app #finishTour button{padding:7px 12px}
+#app #finishTour[hidden]{display:none}
+#app #guidedAgain{background:var(--mint);color:#102824}
+@media(max-width:720px) and (orientation:portrait){
+ #lesson{left:9px;right:9px;width:auto;bottom:77px;padding:13px;max-height:43dvh}
+ #lesson h2{font-size:21px;margin:6px 0}
+ #lesson p{font-size:14px;margin-bottom:5px}
+ #lessonFacts{gap:2px;font-size:12px}
+ #lessonBar{left:9px;right:9px;justify-content:space-around}
+ #app #lessonBar button{padding:3px 6px}
+ #choices button{font-size:12px;padding:6px 7px;white-space:normal}
+ #app #finishTour{width:94vw}
+ #app #finishTour button{font-size:12px}
+}
+@media(max-height:510px){#lesson{left:8px;bottom:64px;padding:10px;max-height:calc(100dvh - 125px);width:41vw}#lesson h2{font-size:18px;margin:4px 0}#lesson p,#lessonFacts{font-size:12px}#lessonBar{left:8px;bottom:6px}#app #lessonBar button{min-height:32px;padding:4px 7px}}
+@media(prefers-reduced-motion:reduce){#lesson{transition:none}}
+body.lessonOn #app #solarClock{top:12px;bottom:auto;pointer-events:none}
+body.lessonOn #app #quick{top:12px}
+#lessonBar #lpause{font-weight:700}
+#lesson #lessonFacts svg{display:block}
+#app #lessonBar #lpause{color:var(--mint)}
+@media(max-width:380px){#lessonTime{padding:0 2px}#app #lessonBar button{font-size:12px;padding:3px 5px}#lessonBar #lpause{min-width:55px}}
+#lessonFacts canvas{border-radius:4px;image-rendering:pixelated;margin-top:4px}
+@media(max-width:360px){#lessonFacts{font-size:11px}#lesson h2{font-size:19px}}
+#app #flare{z-index:1000;background:#fff;pointer-events:none}
+#lessonRefs{margin:8px 0;display:grid;gap:4px}
+#lessonRefs:empty{display:none}
+#lessonRefs a{color:#dbf6d9;text-decoration:none;font-size:12px;font-weight:650;padding:5px 8px;border-left:3px solid #a6d4a9;background:#ffffff0c}
+#lessonRefs a:hover{text-decoration:underline}
+#lessonRefs a::after{content:' ↗'}
+#lessonExtras h4{margin:9px 0 3px;color:#bee5c5}
+#lessonExtras p{font-size:13px;margin:6px 0}
+#lessonPins svg{overflow:hidden}
+.lessonOn #viewport{background:#112822}
+#bridge{position:absolute;z-index:11;bottom:90px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;background:#102824ed;color:#fff;border-radius:9px;padding:10px 16px;font:500 14px system-ui;pointer-events:none;text-align:center}
+body:not(.lessonOn) #bridge,#bridge[hidden]{display:none}
+#app #budgetSwap{background:transparent;border:none;text-align:left;padding:4px 0;min-height:25px;color:#bde4bf;font-size:13px}
+#lessonExtras div{display:flex;justify-content:space-between}
+#choices{width:min(400px,calc(100vw - 34px));display:flex}
+#choices button{flex:1}
+#lessonRefs{display:flex;flex-wrap:wrap;gap:4px}
+#lessonRefs a{padding:4px 6px;font-size:11px;border-left:0;border-radius:4px;background:#ffffff10}
+#lesson progress{appearance:none;display:block;height:2px;background:#ffffff29;border:0}
+#lesson progress::-webkit-progress-bar{background:transparent}
+#lesson progress::-webkit-progress-value{background:#bde4bf}
+#lesson progress::-moz-progress-bar{background:#bde4bf}
+.landKey{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.landKey b{font-size:12px;font-weight:500;white-space:nowrap}
+.landKey b:before{content:"";display:inline-block;width:8px;height:8px;margin-right:4px;border-radius:2px;background:#ffdf79}
+.landKey b:nth-child(2):before{background:#8acaff}
+.landKey b:last-child:before{background:#ff968d}
+#yieldCard strong{display:block;font-size:32px;color:#bde4bf;line-height:1.05;font-weight:600}
+#yieldCard p{margin:6px 0;font-size:13px}
+#yieldCard small{display:block;margin-top:6px;color:#cee0da}
+#lessonExtras{padding-bottom:6px}
+#lesson:has(#lessonExtras:not([hidden])) #learn{position:sticky;top:0;background:#102824;width:100%;text-align:left}
+
+@media(max-width:720px) and (orientation:portrait){#app #lesson.introCards{top:66px;bottom:auto;max-height:calc(48dvh - 74px)}}
+
+/* Tour typography and navigation */
+#app #lesson{font-family:system-ui,sans-serif;background:rgba(14,36,32,.965);border:1px solid #ffffff26;border-radius:9px;padding:16px 18px 13px;box-shadow:0 6px 25px #0b191824;line-height:1.44}
+#app #lessonHeader{display:flex;justify-content:space-between;color:#b4d5c8;font:600 11px/1.2 system-ui;letter-spacing:.065em;font-variant-numeric:tabular-nums}
+#app #lessonHeader span{font-weight:450;letter-spacing:.01em;text-transform:none}
+#app #lesson h2{font:600 21px/1.16 system-ui;letter-spacing:-.025em;margin:8px 0;color:white}
+#app #lessonText{font:400 14px/1.46 system-ui;color:#edf4f0;margin:0;white-space:pre-line;text-wrap:pretty}
+#app #lessonFacts:not(:empty){margin-top:10px;padding-top:8px;border-top:1px solid #ffffff22;gap:4px}
+#app #lessonFacts b{color:#d2edda;font-weight:650;font-variant-numeric:tabular-nums}
+#app #lessonRefs{margin:8px 0 0;gap:4px 12px}
+#app #lessonRefs a{padding:1px 0;color:#c1dace;background:transparent;font-weight:500}
+#app #learn{font:550 13px system-ui;color:#bceacc;margin-top:6px;min-height:27px}
+#app #lesson progress{margin-top:5px}
+#app #lessonBar{border-radius:10px}
+@media(max-width:720px),(max-height:550px){
+ #app #lesson{padding:12px 14px 10px}
+ #app #lesson h2{font-size:19px;margin:6px 0}
+ #app #lessonText{font-size:13.5px;line-height:1.37}
+ #app #lessonHeader{font-size:10px}
+ #app #lessonFacts:not(:empty){margin-top:6px;padding-top:6px}
+ #app #learn{margin-top:4px}
+}
+@media(orientation:portrait) and (max-width:720px){
+ #app #lesson.introCards{top:61px;max-height:calc(49dvh - 65px)}
+}
+#app #lessonRefs a::after{content:none}
+@media(orientation:portrait) and (max-height:710px){
+ #app #lesson.introCards{padding:9px 12px}
+ #app #lesson.introCards #lessonText{font-size:13px;line-height:1.3}
+ #app #lesson.introCards #lessonHeader{display:none}
+ #app #lesson.introCards h2{margin-top:0;font-size:17px}
+}

@@ -30,14 +30,22 @@
 </div>
 <div id="loadingStatus" aria-live="polite"><strong id="loadStage">Preparing…</strong>
 <progress id="loadBar" max="100" value="0" aria-label="Loading"></progress>
-<div id="choices"><button id="explore">Explore freely</button><button id="guide">Guided tour · 90 s</button></div>
+<div id="choices"><button id="guide">Guided tour</button><button id="explore">Explore freely</button></div>
 <p id="loadDetail"></p></div></article></section>
 <script>window.addEventListener('error',function(e){if(document.body.classList.contains('loading'))document.getElementById('loadingStatus').classList.add('error');document.getElementById('loadStage').textContent='Graphics preparation encountered an error. Check your internet connection or reload the page.';});</script><div id="app" inert>
 <header><div><strong>Solar Farm · Photographic Walkthrough</strong><div class="sub">Florida · Solar nursery with drip irrigation</div></div></header>
-<div id="viewport"><div id="solarClock"><div id="solarClockTop"><b id="clockTime">12:00</b><span id="clockPhase">Daylight</span></div><svg viewBox="0 0 180 76" aria-label="Solar clock"><rect id="clockSky" width="180" height="76" rx="5" fill="#78a8cb"/><path d="M12 61 Q90 -36 168 61" fill="none" stroke="#fff" stroke-opacity=".65" stroke-dasharray="3 4"/><path d="M0 61 H180 V76 H0Z" fill="#283c36"/><circle id="clockSun" cx="90" cy="12" r="7" fill="#ffd46a"/><circle id="clockMoon" cx="90" cy="45" r="6" fill="#c9d9f1" visibility="hidden"/></svg><div id="solarClockTimes"><span id="clockRise"></span><span id="clockSet"></span></div><div id="clockWeather"><div class="weatherLine"><span>Irradiance</span><b id="clockIrr">0 W/m²</b></div><div id="irrTrack"><div id="irrFill"></div></div><div class="weatherLine"><span>UV index</span><b id="clockUV">0</b></div><div>Sun: <b id="clockSunClimate"></b></div><div>Shade: <b id="clockShadeClimate"></b></div><small>Simulated · clear-sky estimates</small></div></div><div id="finishTour" hidden><button id="replay">Replay tour</button><button id="resume">Explore freely</button></div><nav id="modes" aria-label="View mode"><button data-mode="Explore">Explore</button><button data-mode="Inspect">Inspect</button><button data-mode="Analyze">Analyze</button></nav>
+<div id="viewport"><div id="flare"></div><div id="lessonPins" aria-hidden="true"></div>
+<article id="lesson" aria-label="Tour stop" inert>
+<div id="lessonHeader"></div><h2 id="lessonTitle" aria-live="polite"></h2>
+<p id="lessonText"></p><div id="lessonFacts"></div>
+<div id="lessonRefs"></div><button id="learn" aria-expanded="false">Learn more +</button>
+<div id="lessonExtras" hidden></div><progress id="stopProgress" aria-label="Stop progress" max="1" value="0"></progress></article>
+<nav id="lessonBar" aria-label="Guided tour"><button id="lprev">‹ Previous</button><button id="lpause">Ⅱ Pause</button><button id="lnext">Next ›</button></nav>
+
+<div id="solarClock"><div id="solarClockTop"><b id="clockTime">12:00</b><span id="clockPhase">Daylight</span></div><svg viewBox="0 0 180 76" aria-label="Solar clock"><rect id="clockSky" width="180" height="76" rx="5" fill="#78a8cb"/><path d="M12 61 Q90 -36 168 61" fill="none" stroke="#fff" stroke-opacity=".65" stroke-dasharray="3 4"/><path d="M0 61 H180 V76 H0Z" fill="#283c36"/><circle id="clockSun" cx="90" cy="12" r="7" fill="#ffd46a"/><circle id="clockMoon" cx="90" cy="45" r="6" fill="#c9d9f1" visibility="hidden"/></svg><div id="solarClockTimes"><span id="clockRise"></span><span id="clockSet"></span></div><div id="clockWeather"><div class="weatherLine"><span>Irradiance</span><b id="clockIrr">0 W/m²</b></div><div id="irrTrack"><div id="irrFill"></div></div><div class="weatherLine"><span>UV index</span><b id="clockUV">0</b></div><div>Sun: <b id="clockSunClimate"></b></div><div>Shade: <b id="clockShadeClimate"></b></div><small>Simulated · clear-sky estimates</small></div></div><div id="finishTour" hidden><button id="goAir" hidden>Aerial overview</button><button id="replay">Replay tour</button><button id="resume">Explore freely</button></div><nav id="modes" aria-label="View mode"><button data-mode="Explore">Explore</button><button data-mode="Inspect">Inspect</button><button data-mode="Analyze">Analyze</button></nav>
 <aside id="drawer" hidden>
 <div id="bar"><strong>Walkthrough</strong><button id="dismiss" aria-label="Close toolbar">×</button></div>
-<div id="navTools"></div>
+<div id="navTools"><button id="quickWalk">Quick tour</button></div>
 <h3>Measurements</h3><div id="filters"><button id="structures">Panels & aisles</button><button id="outlines">Footprints</button><button id="weather">Microclimate</button><button id="proximity">Nearby only</button></div>
 <h3>Environment</h3><div id="effects"><button id="sound">Sound off</button><button id="motion">Motion on</button><button id="water">Drippers off</button><button id="full">Fullscreen</button></div>
 </aside>
