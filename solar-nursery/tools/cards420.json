@@ -1,0 +1,92 @@
+[
+ [
+  "Shared decision",
+  "Growing ornamentals on a solar farm",
+  "Agrivoltaics combines agriculture with solar energy generation on the same land. Utilities can reduce mowing and other groundskeeping costs by offering nursery growers rent-free access to land beneath and between panels in exchange for vegetation management.\n\nBy easing competition for flat land with high solar irradiance, agrivoltaics can make power production more sustainable while helping Florida’s nursery industry remain competitive."
+ ],
+ [
+  "Shared decision",
+  "Coordinating the workforce",
+  "Co-locating ornamentals with solar panels exposes workers in both sectors to unfamiliar hazards. Nursery workers may encounter electrical hazards and low clearances, while solar technicians may be exposed to irrigation spray and pesticides.\n\nCoordinated work schedules, specialized cross-training and appropriate protective equipment help both employers meet their occupational safety obligations."
+ ],
+ [
+  "Utility host",
+  "Agricultural infrastructure",
+  "Solar maintenance crews may be unfamiliar with agricultural irrigation systems. Here, a well draws groundwater from an aquifer. Filters remove debris, and pressure gauges help crews monitor the water supply.\n\nPumps can start automatically. Coordinating work near pipes and valves with nursery staff helps protect electrical equipment and keeps crop watering on schedule."
+ ],
+ [
+  "Grower",
+  "Electrical infrastructure",
+  "Nursery workers may be unfamiliar with the electrical equipment used in solar generation. Photovoltaic cells convert sunlight into electricity. Wires beneath the panels carry direct current to an inverter, which converts it to alternating current.\n\nSunlit panels can still produce voltage when disconnected from the grid. Workers should keep clear of damaged wiring and report it promptly."
+ ],
+ [
+  "Grower",
+  "Irrigating different growing environments",
+  "Solar panels create varied growing conditions for ornamentals. With equal watering, pots beneath panels may retain moisture longer than exposed pots.\n\nThe booster pump supplies the drip lines. Monitoring temperature, humidity and evapotranspiration helps growers adjust watering schedules for each area."
+ ],
+ [
+  "Grower",
+  "Growing under the panels",
+  "The higher half of each array provides partial shade for ornamental crops such as philodendrons. The shade moves as the sun crosses the sky."
+ ],
+ [
+  "Grower",
+  "Flowering crops between rows",
+  "Brighter gaps between arrays let growers produce sun-loving ornamentals such as hibiscus. The gaps leave room for flowering plants and an aisle for workers and equipment."
+ ],
+ [
+  "Grower",
+  "Room for workers and equipment",
+  "With three planting rows on each side, the 12 ft gap between panels leaves 6.77 ft between pot rims. Mature foliage may narrow the passage.\n\nRemoving the outer row of hibiscus adds 2 ft of working room but reduces capacity by 32 pots."
+ ],
+ [
+  "Shared decision",
+  "Access beneath the panels",
+  "The tilt of the panels limits worker reach. Clearance drops from 7.03 ft at the high edge to 4.51 ft at the center posts and 2 ft at the low edge. Kneeling lets workers reach the innermost pots. Low clearance excludes the lower half of each array from nursery production."
+ ],
+ [
+  "Shared decision",
+  "Access to shade during work",
+  "A dedicated shelter gives crews room to rest in the shade. As heat and workload increase, crews may need longer or more frequent breaks, particularly when wearing protective clothing."
+ ],
+ [
+  "Grower",
+  "Portable facilities for a trial season",
+  "A portable toilet and handwashing station can serve crews without permanent plumbing. The grower can remove them when the agreement ends.\n\nThe toilet stores waste on site, so sanitation crews need regular access to pump out the tank."
+ ],
+ [
+  "Utility host",
+  "Access for service crews",
+  "Where Florida’s field sanitation rule applies, field toilets must be emptied at least weekly. More frequent service may be needed as the workforce grows.\n\nA dedicated tanker delivers drinking water. Crew size, weather and storage capacity determine delivery frequency. Both services require gate access coordinated with the utility."
+ ],
+ [
+  "Shared decision",
+  "Handwashing and drinking water on site",
+  "A wash station can serve both crews, providing potable water, soap, single-use towels and a waste bin. Pesticide handling may require additional decontamination supplies.\n\nA permanent fountain gives both crews access to drinking water throughout the workday."
+ ],
+ [
+  "Utility host",
+  "Permanent water service",
+  "A permanent water connection reduces tanker deliveries and routine gate access. The blue line supplies the fountain, wash basin and restroom. The red branch powers the restroom lights. The drinking-water supply is separate from the irrigation well."
+ ],
+ [
+  "Shared decision",
+  "Planning for wastewater",
+  "A permanent restroom may require improvements that remain on the property. Wastewater flows to a septic tank. Solids settle in the tank, and liquid passes to a drainfield for further treatment. Suitability depends on soil, groundwater and local approval."
+ ],
+ [
+  "Shared decision",
+  "Irrigation during electrical repairs",
+  "The purple main carries filtered water to the row pumps. Red branches power them. Separate feeders carry inverter power across the road.\n\nAdvance notice of electrical repairs helps growers plan for interruptions to watering. The routes shown are illustrative."
+ ],
+ [
+  "Utility host",
+  "Maintenance near electrical equipment",
+  "The striped barrier marks the electrical compound. Red feeders carry power from the inverters. The transformer raises the voltage, and switchgear lets technicians isolate circuits. Orange lines carry monitoring data, including voltage and local weather measurements."
+ ],
+ [
+  "Shared decision",
+  "The Stackelberg leader–follower model",
+  "The utility proposes the terms of access. Even with rent-free land, the grower will accept only if the expected net benefit matches or exceeds that of the best alternative for expanding production.\n\nAnticipating the grower’s decision, the utility selects the most beneficial acceptable arrangement, weighing savings from mowing and groundskeeping against infrastructure investment and the demands of managing site access."
+ ]
+]

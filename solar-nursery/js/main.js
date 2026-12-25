@@ -157,6 +157,63 @@ function dirtyRoad(w,d,x,z,isMain=false){
 }
 dirtyRoad(118,22,49,-47,true);
 dirtyRoad(65,19,28,-68);dirtyRoad(28,17,83,-67);
+// Cut the turf to the exact shoulder vertices of each road mesh. The main
+// road runs across the site. Two parking aprons are on its south side.
+{
+ function makeFloor(mesh,w,d,bands){
+  const xyz=[],uv=[],indices=[];
+  for(const [a,b,c,e] of bands){
+   const j=xyz.length/3;
+   for(const [x,z] of [a,b,c,e]){
+    const u=x-mesh.position.x,v=mesh.position.z-z;
+    xyz.push(u,v,0);uv.push(.5+u/w,.5+v/d)
+   }
+   indices.push(j,j+2,j+1,j+1,j+2,j+3)
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();mesh.geometry=g
+ }
+ const rect=(x0,x1,z0,z1)=>[[x0,z0],[x1,z0],[x0,z1],[x1,z1]];
+ makeFloor(exteriorGround,520,460,[rect(-211,-10,-235,225),rect(108,309,-235,225),rect(-10,108,-235,-82),rect(-10,108,72,225)]);
+ const bands=[];
+ function shoulder(mesh,upper){
+  const p=mesh.geometry.attributes.position,n=p.count/2;
+  return Array.from({length:n},(_,i)=>{const j=upper?n+i:i;return [mesh.position.x+p.getX(j),mesh.position.z-p.getY(j)]})
+ }
+ function heightAt(points,x){
+  const i=points.findIndex(p=>p[0]>=x);
+  if(i<=0)return points[i===0?0:points.length-1][1];
+  const [a,b]=points[i-1],[c,d]=points[i];return b+(d-b)*(x-a)/(c-a)
+ }
+ function fill(a,b,lower,upper){
+  const tabs=[a,...lower.concat(upper).map(p=>p[0]).filter(x=>x>a&&x<b),b].sort((x,y)=>x-y);
+  for(let j=1;j<tabs.length;j++){
+   const l=tabs[j-1],r=tabs[j];if(l===r)continue;
+   bands.push([[l,heightAt(lower,l)],[r,heightAt(lower,r)],[l,heightAt(upper,l)],[r,heightAt(upper,r)]])
+  }
+ }
+ const edge=shoulder(roadSurfaces[0],false),south=[[-10,-82],[108,-82]];
+ fill(-10,108,shoulder(roadSurfaces[0],true),[[-10,72],[108,72]]);
+ let x=-10;
+ for(const apron of roadSurfaces.slice(1)){
+  const a=shoulder(apron,false),b=shoulder(apron,true),l=a[0][0],r=a.at(-1)[0];
+  fill(x,l,south,edge);fill(l,r,south,a);fill(l,r,b,edge);x=r
+ }
+ fill(x,108,south,edge);makeFloor(ground,118,154,bands);
+ // Seal the tiny vertical seam at grazing angles without raising the road.
+ const skirt=[];
+ for(const m of roadSurfaces){
+  const a=shoulder(m,false),b=shoulder(m,true),loop=[...a,...b.reverse(),a[0]];
+  for(let j=1;j<loop.length;j++){
+   const [x,z]=loop[j-1],[u,v]=loop[j],h=roadSurfaceY;
+   skirt.push(x,h,z,u,h,v,x,-.12,z,x,-.12,z,u,h,v,u,-.12,v)
+  }
+ }
+ const lip=new THREE.BufferGeometry();lip.setAttribute('position',new THREE.Float32BufferAttribute(skirt,3));lip.computeVertexNormals();
+ scene.add(new THREE.Mesh(lip,new THREE.MeshStandardMaterial({color:0x80694d,side:THREE.DoubleSide})));
+}
+
 // Main access road is unpaved: no asphalt-style center stripe. Keep faint parking-bay
 // marks for orientation, in a muted dusty limestone color rather than bright paint.
 const parkingMarkMat=new THREE.MeshStandardMaterial({color:0xd2c8ae,roughness:1,transparent:true,opacity:.54,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
@@ -440,6 +497,56 @@ const workerPoseData=GEO.workerPoseData;
 const workerCollisionHulls=[],uprightWorkerDimensions=[],workerVisuals=[];
 const posedWorkerGeometry=new Map();
 const workerMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.86,metalness:0});
+// The same artwork is used on the fabric, service fleet and fence directory.
+const crewNames=['Nursery','Solar','Water','Sanitation'],crewColors=['#155c38','#173558','#006494','#573966'];
+function crewIcon(g,n,x,y,size){
+ g.save();g.translate(x,y);g.scale(size/100,size/100);
+ g.beginPath();g.arc(0,0,49,0,2*Math.PI);g.fillStyle='#fffef1';g.fill();
+ g.lineWidth=4;g.strokeStyle=g.fillStyle=crewColors[n];g.stroke();
+ const paths=[
+ 'M-22 21 Q-41 -18 29 -33 Q40 29 -15 24 L17 -17 L-29 32 L-34 27 L-22 17Z',
+ 'M4 -36 L-26 5 L-5 5 L-14 37 L27 -9 L6 -9 L19 -36Z',
+ 'M0 -36 C-9 -19 -26 -5 -26 9 A26 26 0 0 0 26 9 C26 -5 9 -19 0 -36Z',
+ 'M-31 -9 Q-31 -18 -22 -18 H19 Q29 -18 29 -8 V8 Q29 17 20 17 H-22 Q-31 17 -31 8Z M-17 -21 V-27 H-3 V-21 Z M-22 19 H-14 V25 H-22 Z M12 19 H20 V25 H12Z'
+ ];
+ g.fill(new Path2D(paths[n]));
+ if(n===0){g.strokeStyle='#fffef1';g.lineWidth=4;g.stroke(new Path2D('M-19 20 L16 -15'))}
+ if(n===2||n===3){g.fillStyle='#fffef1';g.fill(new Path2D(n===2?'M-17 4 Q-20 19 -4 24 L-2 19 Q-12 16 -12 4Z':'M0 -13 Q-16 9 0 11 Q16 9 0 -13Z'))}
+ g.restore()
+}
+const badgeSheet=document.createElement('canvas');badgeSheet.width=1024;badgeSheet.height=256;
+crewNames.forEach((_,n)=>crewIcon(badgeSheet.getContext('2d'),n,128+256*n,128,238));
+const badgeMap=new THREE.CanvasTexture(badgeSheet);badgeMap.colorSpace=THREE.SRGBColorSpace;badgeMap.anisotropy=4;
+const visitingCrew={value:3};
+function vestCoordinates(geometry,tags,pose,role){
+ const points=geometry.attributes.position,uv=new Float32Array(points.count*4);
+ // Project the patches in the local plane of the torso, including bent poses.
+ const [cy,cz,tilt]=pose==='notes'?[4.27,.165,-.04]:pose==='notesFemale'?[3.95,.155,-.04]:pose.startsWith('kneel')?[2.37,.55,.51]:[2.55,.58,.64];
+ for(let i=0;i<points.count;i++){
+  const dy=points.getY(i)-cy,dz=points.getZ(i)-cz;
+  uv.set([points.getX(i),dy*Math.cos(tilt)+dz*Math.sin(tilt),dz*Math.cos(tilt)-dy*Math.sin(tilt),tags[i]===2?role+1:0],4*i);
+ }
+ geometry.setAttribute('vestCoord',new THREE.BufferAttribute(uv,4))
+}
+function printVests(){
+ const prior=workerMaterial.onBeforeCompile;
+ workerMaterial.onBeforeCompile=function(shader,renderer){
+  prior.call(this,shader,renderer);
+  shader.uniforms.uBadges={value:badgeMap};shader.uniforms.uVisit=visitingCrew;
+  shader.vertexShader='attribute vec4 vestCoord; varying vec4 vPatch;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPatch=vestCoord;');
+  shader.fragmentShader='uniform sampler2D uBadges;uniform float uVisit;varying vec4 vPatch;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   if(vPatch.w>.9) {
+    float role=vPatch.w>2.5?uVisit:vPatch.w-1.;
+    vec2 uvp=vPatch.z<0.?vec2(-vPatch.x,vPatch.y)/.62:vec2(vPatch.x-.143,vPatch.y-.045)/.248;
+    if(max(abs(uvp.x),abs(uvp.y))<.5){
+     vec4 ink=texture2D(uBadges,vec2((role+.5+uvp.x)*.25,.5+uvp.y));
+     diffuseColor.rgb=mix(diffuseColor.rgb,ink.rgb,ink.a);
+    }
+   }`);
+ };
+ workerMaterial.customProgramCacheKey=()=> 'textile415';workerMaterial.needsUpdate=true;
+}
+
 function workerPoseGeometry(pose){
  if(posedWorkerGeometry.has(pose))return posedWorkerGeometry.get(pose);
  const d=workerPoseData.poses[pose],decode=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
@@ -452,6 +559,9 @@ function workerPoseGeometry(pose){
 }
 function buildPosedWorker(x,z,dir,shirt,skin,pose){
  const workerNumber=workerVisuals.length;
+ const skyObserver=x===2.1&&z===-35.8;
+ const duty=skyObserver||x===-5&&z===-61?1:x===56.1?2:0;
+ shirt=[0x667d3e,0x1c3656,0x3a4046][duty];
  // Keep the original pose assignments stable when adding a worker.
  const female=[1,3,4,7].includes(workerNumber),variant=pose+(female?'Female':'');
  const template=workerPoseGeometry(variant),geometry=new THREE.BufferGeometry();
@@ -460,14 +570,14 @@ function buildPosedWorker(x,z,dir,shirt,skin,pose){
  geometry.setAttribute('position',size===1?template.pos:new THREE.BufferAttribute(Float32Array.from(template.pos.array,v=>v*size),3));geometry.setAttribute('normal',template.normal);
  const mustache=!female&&[0,6,8].includes(workerNumber);
  geometry.setIndex(mustache?template.index:template.clean);
- if(pose==='notes'&&workerNumber===10){
+ if(pose==='notes'&&(workerNumber===10||skyObserver)){
   // Raise this worker’s gaze toward the upper panel, keeping the writing pose.
   const p=template.pos.clone(),n=template.normal.clone(),v=new THREE.Vector3();
   const pivot=new THREE.Vector3(0,4.94,.17),axis=new THREE.Vector3(1,0,0);
   for(let j=0;j<p.count;j++){
    const tag=template.tags[j],weight=tag===0?THREE.MathUtils.smoothstep(p.getY(j),4.82,5.06):tag>=6&&tag<=9?1:0;
    if(weight===0)continue;
-   const angle=-.13*weight,turn=new THREE.Vector3(0,1,0);
+   const angle=(skyObserver?-.69:-.13)*weight,turn=new THREE.Vector3(0,1,0);
    v.fromBufferAttribute(p,j).sub(pivot).applyAxisAngle(axis,angle).applyAxisAngle(turn,.10*weight).add(pivot);
    p.setXYZ(j,v.x,v.y,v.z);
    v.fromBufferAttribute(n,j).applyAxisAngle(axis,angle).applyAxisAngle(turn,.10*weight);
@@ -476,16 +586,17 @@ function buildPosedWorker(x,z,dir,shirt,skin,pose){
   geometry.setAttribute('position',p);geometry.setAttribute('normal',n);
  }
  const pants=[0x404d55,0x5b5141,0x444b50,0x45545b][workerNumber%4],darkerPants=new THREE.Color(pants).multiplyScalar(.74);
- const helmet=[0xeec229,0xf1cb37,0xeeb82d,0xe8e2d8][workerNumber%4],vest=[0xeb892d,0xe7a42d,0xf09a35][workerNumber%3];
+ const helmet=0xffca28,vest=[0xeb892d,0xe7a42d,0xf09a35][workerNumber%3];
  const hair=female?({1:0x35251b,3:0x513724,4:0x27231e,7:0x3b2921}[workerNumber]):[0x332920,0x292722,0x534235][workerNumber%3];
- const palette=[new THREE.Color(skin),new THREE.Color(shirt),new THREE.Color(vest),new THREE.Color(0xa5aaa0),new THREE.Color(0x43484a),new THREE.Color(0x302d29),new THREE.Color(helmet),new THREE.Color(hair),new THREE.Color(hair),new THREE.Color(0x2e251d),new THREE.Color(pants),darkerPants,new THREE.Color(skin).lerp(new THREE.Color(0x864a40),.35),new THREE.Color(skin).lerp(new THREE.Color(0x6b4537),.50)];
+ const palette=[new THREE.Color(skin),new THREE.Color(0xd2dad5),new THREE.Color(vest),new THREE.Color(shirt),new THREE.Color(0x43484a),new THREE.Color(0x302d29),new THREE.Color(helmet),new THREE.Color(hair),new THREE.Color(hair),new THREE.Color(0x2e251d),new THREE.Color(pants),darkerPants,new THREE.Color(skin).lerp(new THREE.Color(0x864a40),.35),new THREE.Color(skin).lerp(new THREE.Color(0x6b4537),.50)];
  // One colored vertex attribute per worker, shared position/normal/index data per pose.
+ vestCoordinates(geometry,template.tags,variant,duty);
  const colors=new Float32Array(template.tags.length*3);
  for(let i=0;i<template.tags.length;i++){const c=palette[template.tags[i]];colors[i*3]=c.r;colors[i*3+1]=c.g;colors[i*3+2]=c.b;}
  geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));geometry.computeBoundingBox();geometry.computeBoundingSphere();
  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=dir;scene.add(g);
  const mesh=new THREE.Mesh(geometry,workerMaterial);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);
- workerVisuals.push({group:g,mesh,pose,x,z,dir,mustache,female,variant,size});
+ g.name=crewNames[duty]+" crew";workerVisuals.push({group:g,mesh,pose,x,z,dir,mustache,female,variant,size});
  if(pose==='notes'){
   // Left palm supports the clipboard from below; thumb hooks over its edge.
   // Right index/thumb are posed around the pen, whose tip is on the writing surface.
@@ -541,7 +652,7 @@ function detailedRestroomDoor(x,z){
  }
  scene.add(group);restroomDoorVisuals.push(group);
 }
-function restroom(x,women){const z=-68,h=9,w=9,d=7;box(w,h-roadSurfaceY,d,restroomWall,x,(h+roadSurfaceY)/2,z);const roofMat=mat(0x555e60,.9);const slope=Math.atan2(2.3,4);for(const side of [-1,1]){const roof=box(w+1,.22,Math.hypot(4,2.3),roofMat,x,h+1.15,z+side*2);roof.rotation.x=side*slope;}const shape=new THREE.Shape();shape.moveTo(-3.5,0);shape.lineTo(3.5,0);shape.lineTo(0,2.3);shape.closePath();for(const side of [-1,1]){const g=new THREE.Mesh(new THREE.ShapeGeometry(shape),restroomWall);g.material.side=THREE.DoubleSide;g.rotation.y=Math.PI/2;g.position.set(x+side*w/2,h,z);scene.add(g);}detailedRestroomDoor(x,z+3.5);const c=document.createElement('canvas');c.width=c.height=256;const a=c.getContext('2d');
+function restroom(x,women){const z=-68,h=9,w=9,d=7;box(w,h-roadSurfaceY,d,restroomWall,x,(h+roadSurfaceY)/2,z);const roofMat=mat(0x555e60,.9);const slope=Math.atan2(2.3,4);for(const side of [-1,1]){const roof=box(w+1,.22,Math.hypot(4,2.3),roofMat,x,h+1.15,z+side*2);roof.rotation.x=side*slope;}const shape=new THREE.Shape();shape.moveTo(-3.5,0);shape.lineTo(3.5,0);shape.lineTo(0,2.3);shape.closePath();for(const side of [-1,1]){const g=new THREE.Mesh(new THREE.ShapeGeometry(shape),restroomWall);g.material.side=THREE.DoubleSide;g.rotation.y=Math.PI/2;g.position.set(x+side*w/2,h,z);scene.add(g);}detailedRestroomDoor(x-2.55,z+3.5);const c=document.createElement('canvas');c.width=c.height=256;const a=c.getContext('2d');
  a.fillStyle='#174651';a.fillRect(0,0,256,256);a.fillStyle='white';
  for(const cx of [73,183]){
   a.beginPath();a.arc(cx,45,17,0,Math.PI*2);a.fill();
@@ -554,8 +665,10 @@ function restroom(x,women){const z=-68,h=9,w=9,d=7;box(w,h-roadSurfaceY,d,restro
   else{a.beginPath();a.moveTo(cx-13,70);a.lineTo(cx+13,70);a.lineTo(cx+30,142);a.lineTo(cx-30,142);a.fill()}
  }
  a.fillRect(127,26,2,150);a.font='bold 30px Arial';a.textAlign='center';a.fillText('RESTROOM',128,224);
- const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sign=new THREE.Mesh(cachedGeometry(THREE.PlaneGeometry,1.8,1.8),new THREE.MeshBasicMaterial({map:t}));sign.position.set(x,7.9,z+3.59);scene.add(sign);}
-restroom(76,false);
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sign=new THREE.Mesh(cachedGeometry(THREE.PlaneGeometry,1.8,1.8),new THREE.MeshBasicMaterial({map:t}));sign.position.set(x-2.55,7.9,z+3.59);scene.add(sign);}
+const permanentBay=new THREE.Group();permanentBay.name='Permanent worker facilities';scene.add(permanentBay);
+function fixed413(fn){const n=scene.children.length;fn();for(const item of scene.children.slice(n))permanentBay.add(item)}
+fixed413(()=>restroom(76,false));
 
 // Additional helmeted workers, posed facing the plants.
 const kneelingWorkerDimensions=[];
@@ -597,7 +710,8 @@ for(const [x,z] of barrowSites){
 }
 
 kneelingWorker(96,rows[0]+3.55,Math.PI,0x7c8d65,0xa97958);
-worker(-5,-61,false,0x577d91,0x985e43,1.94);
+worker(-5,-61,false,0x577d91,0x985e43,2.28);
+worker(2.1,-35.8,false,0x1c3656,0x955c3e,0);
 // Open-sided worker rest shelter, replacing the second restroom.
 const shelterX=89,shelterZ=-68,shelterObstacles=[];
 const shelterRoof=mat(0x555e60,.9),benchVisuals=[],benchObstacles=[];
@@ -751,7 +865,9 @@ rows.forEach((z,i)=>{
   }
  dimension([10,.2,z+.5],[10,.2,z+7],'Shaded area: 6.5 ft');
  dimension([0,.15,z-7],[100,.15,z-7],'Row '+(i+1)+' length (end to end): 100 ft');
- if(i<rows.length-1){for(const x of [50]){dimension([x,low,z+projection/2],[x,low,rows[i+1]-projection/2],'Room between panels: 12 ft');dimension([48,.09,z+5.4+5/12],[48,.09,rows[i+1]-13-5/12],'Suggested length of walkable aisle: 6.77 ft');}}
+ if(i<rows.length-1){for(const x of [50]){const l=z+projection/2,r=rows[i+1]-projection/2,y=.055;
+ dimension([x,y,l],[x,y,r],'Room between panels: 12 ft');
+ dimension([48,.09,z+5.4+5/12],[48,.09,rows[i+1]-13-5/12],'Suggested length of walkable aisle: 6.77 ft');}}
 });
 function drawClimateLabel(map){const key=[solidLabels,map.userData.labelText,map.userData.comparison,map.userData.comparisonColor].join('|');if(map.userData.drawKey===key)return;map.userData.drawKey=key;const c=map.image;if(c.width!==768)c.width=768;if(c.height!==160)c.height=160;const g=c.getContext('2d');g.clearRect(0,0,768,160);g.fillStyle=labelBackground();g.beginPath();g.roundRect(4,4,760,152,16);g.fill();g.textAlign='center';g.font='bold 40px Arial, sans-serif';g.fillStyle='#ffffff';g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.moveTo(45,51);g.lineTo(45,30);g.arc(52,30,7,Math.PI,2*Math.PI);g.lineTo(59,51);g.arc(52,60,11,-.89,4.03);g.stroke();g.fillText(map.userData.labelText,403,62,640);g.font='bold 30px Arial, sans-serif';g.fillStyle=map.userData.comparisonColor;g.fillText(map.userData.comparison,384,119,730);map.needsUpdate=true;}
 const climateLabels=[],climateTemplates=new Map();
@@ -759,17 +875,72 @@ for(const z of rows){for(const x of [100/3,200/3])for(const shaded of [true,fals
 // Irrigation: compact pump at each row entrance, protected low mainline and drip laterals.
 const pipeMat=mat(0x292d2b,.85),pumpMat=mat(0x365e65,.55,.35),brass=mat(0xa38a52,.5,.6);
 const pumpObstacles=[];
+// Horizontal end-suction booster. Share geometry across all four pads.
+{
+ const blue=mat(0x1264a4,.49,.22),rim=mat(0x3786bf,.46,.26),iron=mat(0x243743,.59,.25),red=mat(0xcf351a,.44,.2),ivory=mat(0xfff8e1);
+ const parts=new Map(),o=new THREE.Object3D(),axis=new THREE.Vector3(0,1,0);
+ const cyl=new THREE.CylinderGeometry(1,1,1,32),cube=new THREE.BoxGeometry(),bend=new THREE.TorusGeometry(.22,.101,10,16,Math.PI/2);
+ function add(g,m,p,s,q){
+  const k=g.uuid+m.uuid;
+  if(!parts.has(k))parts.set(k,{g,m,list:[]});
+  o.scale.set(...s);o.quaternion.copy(q||new THREE.Quaternion());
+  for(const z of rows){o.position.set(p[0]-3,p[1],p[2]+z);o.updateMatrix();parts.get(k).list.push(o.matrix.clone())}
+ }
+ const Q=(a,b)=>new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...a),b);
+ const B=(m,p,s,q)=>add(cube,m,p,s,q);
+ function C(m,r,a,b){
+  const v=new THREE.Vector3(...b).sub(new THREE.Vector3(...a));
+  add(cyl,m,a.map((x,i)=>(x+b[i])/2),[r,v.length(),r],new THREE.Quaternion().setFromUnitVectors(axis,v.normalize()));
+ }
+ const X=(m,r,a,b,y=.84,z=0)=>C(m,r,[a,y,z],[b,y,z]);
+ const Y=(m,r,a,b,x,z=0)=>C(m,r,[x,a,z],[x,b,z]);
+ B(iron,[.06,.225,0],[1.83,.09,1.1]);
+ for(const x of [-.68,.8])for(const z of [-.47,.47])Y(steelLight,.052,.26,.31,x,z);
+ B(blue,[-.35,.37,0],[.42,.24,.69]);B(iron,[.45,.36,0],[.75,.21,.56]);
+ X(iron,.24,-.27,.16);X(pumpMat,.344,.11,.84);X(iron,.37,.8,1.01);
+ for(let j=0;j<18;j++){
+  const a=j*Math.PI/9;
+  B(steel,[.47,.84+.35*Math.cos(a),.35*Math.sin(a)],[.65,.075,.023],Q([1,0,0],a));
+ }
+ B(iron,[.46,1.23,0],[.39,.21,.44]);B(steel,[.46,1.345,0],[.42,.035,.47]);
+ X(blue,.53,-.52,-.15);X(rim,.55,-.56,-.49);X(blue,.46,-.61,-.55);X(rim,.33,-.65,-.61);X(blue,.215,-.77,-.64);
+ for(let j=0;j<10;j++){
+  const a=j*Math.PI/5;
+  X(steelLight,.032,-.598,-.55,.84+.501*Math.cos(a),.501*Math.sin(a));
+ }
+ // Flanged inlet and sweep from the buried irrigation main.
+ X(steelLight,.175,-.83,-.75);X(blue,.12,-.91,-.82);
+ add(bend,blue,[-.9,.62,0],[1,1,1],Q([0,1,0],Math.PI));Y(blue,.103,-.18,.63,-1.12);
+ Y(steelLight,.145,.25,.35,-1.12);
+ // Discharge, valve, union and downpipe to the row header.
+ Y(blue,.154,1.08,1.55,-.35,.21);Y(rim,.212,1.42,1.49,-.35,.21);
+ Y(steelLight,.19,1.5,1.56,-.35,.21);Y(steel,.103,1.55,1.63,-.35,.21);
+ add(bend,steel,[-.13,1.63,.21],[1,1,1],Q([0,0,1],Math.PI/2));
+ X(steel,.101,-.13,.88,1.85,.21);
+ for(const x of [.28,.6])X(brass,.14,x-.048,x+.048,1.85,.21);
+ X(brass,.127,.32,.56,1.85,.21);Y(brass,.048,1.91,2.085,.44,.21);
+ B(red,[.44,2.09,.04],[.109,.068,.51]);Y(steelLight,.04,2.12,2.15,.44,.21);
+ add(bend,steel,[.88,1.63,.21],[1,1,1]);Y(pipeMat,.097,.13,1.64,1.1,.21);
+ Y(steelLight,.135,1.35,1.48,1.1,.21);C(pipeMat,.098,[1.1,.13,.21],[1.1,.13,0]);
+ // Dial faces the service road.
+ C(brass,.04,[-.35,1.29,.21],[-.35,1.29,-.35]);Y(brass,.041,1.26,1.72,-.35,-.35);
+ X(iron,.229,-.44,-.28,1.88,-.35);X(steelLight,.228,-.47,-.43,1.88,-.35);X(ivory,.202,-.478,-.47,1.88,-.35);
+ for(let i=-6;i<=6;i++){
+  const a=i*Math.PI/8;
+  B(i>4?red:iron,[-.484,1.88+.166*Math.cos(a),-.35+.166*Math.sin(a)],[.012,i%2?.027:.053,.014],Q([1,0,0],a));
+ }
+ C(red,.012,[-.496,1.88,-.35],[-.496,1.98,-.255]);X(iron,.027,-.51,-.49,1.88,-.35);
+ for(const {g,m,list} of parts.values()){
+  const mesh=new THREE.InstancedMesh(g,m,list.length);mesh.name='Row booster pumps';
+  list.forEach((v,i)=>mesh.setMatrixAt(i,v));mesh.castShadow=mesh.receiveShadow=true;scene.add(mesh);
+ }
+}
+
 
 beam([68,.13,-32],[97,.13,-32],.045,pipeMat);
 rows.forEach(z=>{
  const px=-3,pz=z;
  box(2.1,.18,1.6,concrete,px,.09,pz);
- const motor=beam([px-.65,.65,pz],[px+.35,.65,pz],.39,pumpMat);for(let j=0;j<9;j++)beam([px-.62+j*.105,.65,pz],[px-.58+j*.105,.65,pz],.43,steel);beam([px-.82,.65,pz],[px-.65,.65,pz],.34,steelLight);beam([px+.35,.65,pz],[px+.75,.65,pz],.48,pumpMat);beam([px+.75,.65,pz],[px+1.05,.65,pz],.16,brass);beam([px+.65,1.3,pz],[px+.65,1.65,pz],.06,brass);const gauge=beam([px+.65,1.65,pz-.06],[px+.65,1.65,pz+.06],.16,steelLight);
- box(.55,.65,.7,steel,px+.65,.55,pz);
- box(.35,.28,.42,steelLight,px-.25,1.1,pz);
- beam([px+.65,.7,pz],[px+.65,1.3,pz],.11,brass);
- beam([px+.65,1.3,pz],[px+1.1,1.3,pz],.1,pipeMat);
- beam([px+1.1,1.3,pz],[px+1.1,.13,pz],.1,pipeMat);
  beam([px+1.1,.13,pz],[100,.13,pz],.085,pipeMat);
  for(const offset of [2,3.7,5.4,-9,-11,-13]){
   beam([0,.13,z],[0,.13,z+offset],.055,pipeMat);
@@ -1048,8 +1219,8 @@ function placeNurseryBag(x,z,yaw,scale,color){
  bagVisuals.push(mesh);bagObstacles.push([cx,cz,(bounds.max.x-bounds.min.x)/2,(bounds.max.z-bounds.min.z)/2]);
 }
 // Against the west (car-facing) restroom wall, near its road-side corner.
-placeNurseryBag(71.02,-64.43,-Math.PI/2+.07,.72,0xb7b095);
-placeNurseryBag(71.01,-65.50,-Math.PI/2-.08,.67,0xa2aa8d);
+fixed413(()=>{placeNurseryBag(71.02,-64.43,-Math.PI/2+.07,.72,0xb7b095);
+placeNurseryBag(71.01,-65.50,-Math.PI/2-.08,.67,0xa2aa8d)});
 
 
 // Walk controls
@@ -1091,16 +1262,17 @@ function facilities(){
   const sign=new THREE.Mesh(cachedGeometry(THREE.PlaneGeometry,w,h),new THREE.MeshBasicMaterial({map:t,toneMapped:false}));sign.position.set(x,y,z);scene.add(sign);
  }
  // Privacy indicator and closer hardware on the existing fixed door.
- box(.45,.35,.12,steelSink,77.04,3.76,-64.28);
+ const hardwareStart=scene.children.length;box(.45,.35,.12,steelSink,77.04,3.76,-64.28);
  plaque(77.04,3.76,-64.211,.40,.17,['FREE'],'#176344');
  box(.72,.2,.18,steelSink,75.16,6.45,-64.25);
  beam([75.1,6.52,-64.15],[75.69,6.71,-64.02],.034,dark);
  beam([75.69,6.71,-64.02],[75.42,6.89,-64.41],.034,dark);
- box(1.85,1.09,.12,steelSink,73,7.38,-64.43);
- box(1.69,.95,.06,dark,73,7.38,-64.35);
- for(let i=0;i<7;i++)box(1.68,.044,.16,steelSink,73,7.0+i*.13,-64.3).rotation.x=.4;
+ for(const m of scene.children.slice(hardwareStart))m.position.x-=2.55;
+ box(1.85,1.09,.12,steelSink,79,7.38,-64.43);
+ box(1.69,.95,.06,dark,79,7.38,-64.35);
+ for(let i=0;i<7;i++)box(1.68,.044,.16,steelSink,79,7.0+i*.13,-64.3).rotation.x=.4;
  // Plumbed wash basin.
- const x=79.04,z=-63.43;
+ const x=76.72,z=-63.43;
  box(2.55,2.45,1.78,lid,x,1.16,z);
  box(2.35,2.12,.065,tank,x,1.18,z+.91);
  box(.61,.09,.09,dark,x,2.07,z+.99);
@@ -1126,7 +1298,19 @@ function facilities(){
  plaque(81.01,1.14,z+.53,.77,.27,['WASTE']);
  facilityBounds.push([x,-63.3,1.36,1.14],[81.01,z,.55,.55]);
  // Stainless pedestal drinking fountain
- const a=70.43,b=-67.7;
+ const a=79.43,b=-63.43;
+ const icon=document.createElement('canvas');icon.width=icon.height=128;
+ const ctx=icon.getContext('2d');ctx.fillStyle='#17618b';ctx.beginPath();ctx.arc(64,64,62,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(64,16);ctx.bezierCurveTo(52,37,31,55,31,76);ctx.bezierCurveTo(31,119,97,119,97,76);ctx.bezierCurveTo(97,55,76,37,64,16);ctx.fill();
+ const iconMap=new THREE.CanvasTexture(icon);iconMap.colorSpace=THREE.SRGBColorSpace;
+ const disc=new THREE.Mesh(new THREE.PlaneGeometry(.8,.8),new THREE.MeshBasicMaterial({map:iconMap,alphaTest:.4,toneMapped:false}));
+ disc.position.set(a,4.5,-64.4);scene.add(disc);
+ box(.09,.27,.24,steelSink,a-.48,3.19,b+.22);
+ box(.09,2.35,1.96,steelSink,78.22,3.22,-63.49);
+ box(10.15,.14,3.18,roofShade420(),76.24,8.93,-62.99).rotation.x=.082;
+ function roofShade420(){return mat(0x536264,.7,.25)}
+ for(const x of [71.7,80.45])beam([x,7.12,-64.42],[x,8.78,-61.7],.066,steelSink);
+ plaque(a,5.52,-64.41,1.89,.87,['DRINKING WATER','AGUA POTABLE'],'#17618b');
  box(1.98,.185,1.96,concrete,a-.04,.0275,b);
  box(1.21,2.67,1.26,steelSink,a,1.43,b);
  box(1.5,.17,1.49,steelSink,a,2.86,b);
@@ -1139,7 +1323,7 @@ function facilities(){
  plaque(a,1.76,b+.64,1.15,.59,['DRINKING WATER','AGUA POTABLE']);
  facilityBounds.push([a-.1,b+.08,.73,.76]);
 }
-facilities();
+fixed413(facilities);
 // Illustrative utility routes. Plan coordinates and ground projections use the same centerlines.
 const supply47=[
  ['Power','#ff5b52',[]],['Drinking water','#48baff',[]],['Wastewater','#51cf86',[]],
@@ -1159,8 +1343,8 @@ const service47=[[12,-68,19,16],[-1.65,-32,5,9],[78,-77,9,6],[74,-63,14,4]];
   U(3,[-4.9,z],[-3,z]);
   U(4,[-.5,z-4],[-.5,z-6],[-7.7,z-6]);
   service47.push([-2.6,z-4,4.1,4],[-3,z,3.5,2.4]);
-  R(body,.088,[-4.9,-1,z],[-4.1,-1,z],[-4.1,.65,z],[-3.7,.65,z]);
-  R(inox,.054,[-3.36,-1,z-1],[-3.36,1.07,z-1],[-3.36,1.07,z]);
+  R(body,.088,[-4.9,-1,z],[-4.12,-1,z],[-4.12,-.12,z]);
+  R(inox,.054,[-3.36,-1,z-1],[-3.36,.29,z-1],[-2.54,.29,z-1],[-2.54,1.22,z-1],[-2.54,1.22,z]);
   R(inox,.034,[-.5,-1,z-4],[-.5,1.7,z-4],[-1.32,1.7,z-4],[-1.32,2.12,z-4]);
   // Guard stripes on the inverter rack, separate from the DC lead insulation.
   for(const s of [-1,1])for(let j=0;j<6;j++)B(j%2?ink:yellow,[-1.1,.48+.18*j,z+s*1.25],[.07,.18,.175]);
@@ -1172,22 +1356,30 @@ const service47=[[12,-68,19,16],[-1.65,-32,5,9],[78,-77,9,6],[74,-63,14,4]];
  U(4,[-7.7,51],[-7.7,-79],[7,-79],[7,-68]);
  U(4,[7,-79],[24,-79],[24,-72]);
  U(3,[-1.65,-29.5],[-1.65,-34.4],[-2.65,-34.4],[-4.9,-34.4],[-4.9,57]);
- U(1,[67,-82],[67,-72],[68.4,-72],[68.4,-71],[76,-71],[76,-68],[79.04,-68],[79.04,-63.43]);
- U(1,[70.22,-71],[70.22,-67.7]);
- U(2,[70.63,-67.7],[70.63,-69.4],[78,-69.4],[78,-77],[78,-88],[91,-88]);
- U(2,[79.38,-63.43],[79.38,-69.4],[78,-69.4]);
+ U(1,[67,-82],[67,-72],[68.4,-72],[68.4,-71],[76,-71],[76,-68],[76.72,-68],[76.72,-63.43]);
+ U(1,[76.72,-68],[79.22,-68],[79.22,-63.43]);
+ U(2,[79.63,-63.43],[79.63,-69.4],[78,-69.4],[78,-77],[78,-88],[91,-88]);
+ U(2,[77.06,-63.43],[77.06,-69.4],[78,-69.4]);
  U(2,[76,-68],[76,-69.4]);
  for(const x of [79,83,87,91])U(2,[x,-88],[x,-100]);
  // Physical services below grade. Buried PV feeders already exist in power46.
  supply47.slice(0,5).forEach(([name,color,paths],n)=>{
-  for(const pts of paths){if(n===0&&(pts[0][0]===-1.72||pts[0][0]===7&&pts[1][0]===18))continue;R([inox,blue,ink,body,ink][n],[.046,.058,.14,.105,.036][n],...pts.map(([x,z])=>[x,-[1,1.2,2,1,1][n],z]));}
+  for(const pts of paths){if(n===1||n===2||n===0&&pts.at(-1)[0]===75)continue;if(n===0&&(pts[0][0]===-1.72||pts[0][0]===7&&pts[1][0]===18))continue;R([inox,blue,ink,body,ink][n],[.046,.058,.14,.105,.036][n],...pts.map(([x,z])=>[x,-[1,1.2,2,1,1][n],z]));}
  });
  R(inox,.052,[7,-1,-68],[7,.65,-68]);R(inox,.056,[24,-1,-72],[24,3.8,-72]);
+ flush();
+}
+{
+ const {part:B,run:R,flush}=pvBatch(permanentBay);
+ const inox=mat(0xb0bfc0,.38,.63),body=mat(0x256568,.55,.19),ink=mat(0x202e31),valve=mat(0xb34e23),white=mat(0xe9ebde),blue=mat(0x2e68a1);
+ for(const n of [0,1,2])for(const pts of supply47[n][2]){
+  if(n!==0||pts.at(-1)[0]===75)R([inox,blue,ink][n],[.046,.058,.14][n],...pts.map(([x,z])=>[x,-[1,1.2,2][n],z]));
+ }
  B(concrete,[78,-2,-77],[7,3.7,4.3]);
  for(const x of [76,80])R(ink,.88,[x,-.16,-77],[x,.05,-77]);
  // Companion risers at the wash basin, toilet, and plumbed drinking fountain.
- for(const [x,z] of [[79.04,-63.43],[76,-68],[70.22,-67.7]])R(blue,.055,[x,-1.2,z],[x,3,z]);
- for(const [x,z] of [[79.38,-63.43],[76,-68],[70.63,-67.7]])R(ink,.095,[x,-2,z],[x,2.43,z]);
+ for(const [x,z] of [[76.72,-63.43],[76,-68],[79.22,-63.43]])R(blue,.055,[x,-1.2,z],[x,3,z]);
+ for(const [x,z] of [[77.06,-63.43],[76,-68],[79.63,-63.43]])R(ink,.095,[x,-2,z],[x,2.43,z]);
  R(inox,.12,[78,-2,-69.4],[78,12.25,-69.4]);R(ink,.096,[78,12.25,-69.4],[78,12.27,-69.4]);
  R(white,.17,[78,-2,-74.5],[78,.31,-74.5]);R(white,.21,[78,.31,-74.5],[78,.42,-74.5]);
  R(inox,.063,[75,-1,-68],[75,8,-68],[75,8,-64.33]);B(white,[75,8,-64.3],[.73,.22,.21]);
@@ -1224,6 +1416,7 @@ const service47=[[12,-68,19,16],[-1.65,-32,5,9],[78,-77,9,6],[74,-63,14,4]];
 }
 
 // Fence-mounted wayfinding map. World +X runs right and +Z runs up the plan.
+let mapEmphasis=()=>{};
 function nurseryMap(){
  const c=document.createElement('canvas');c.width=1536;c.height=1024;
  const g=c.getContext('2d'),ink='#112f2b',teal='#137460',blue='#428cc1',amber='#f0bd51',red='#bf402a';
@@ -1234,21 +1427,21 @@ function nurseryMap(){
  function dot(x,y,r,col){g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill()}
  rect(0,0,1536,1024,'#f8f6e9');rect(0,0,1536,142,ink);
  txt('Solar nursery',52,98,84,'white');txt('SITE MAP',1484,91,51,'#aeeacf','right');
- const X=x=>56+(x+10)*7.34,Y=z=>179+(72-z)*5.1;
+ const X=x=>56+(x+10)*7.34,Y=z=>179+(z+82)*5.1;
  rect(50,173,878,797,ink);rect(56,179,866,785,'#dce4d3');
  for(const [i,z] of rows.entries()){
-  rect(X(0),Y(z+7),734,71,'#233f55');
-  for(let x=5;x<100;x+=5)rect(X(x),Y(z+7),2,71,'#819baa');
-  rect(X(0),Y(z+7),734,34,blue);
-  rect(X(0),Y(z-8),734,25,amber);
+  rect(X(0),Y(z-7),734,71,'#233f55');
+  for(let x=5;x<100;x+=5)rect(X(x),Y(z-7),2,71,'#819baa');
+  rect(X(0),Y(z),734,35,blue);
+  rect(X(0),Y(z-14),734,25,amber);
   rect(X(43),Y(z)-20,104,40,ink);txt('0'+(i+1),X(50),Y(z)+13,36,'white','center');
   dot(X(-4),Y(z),14,teal)
  }
- rect(56,Y(-36),866,112,'#c5b69a');txt('ACCESS ROAD',X(47),Y(-47)+13,39,ink,'center');
- rect(48,Y(-36),16,112,ink);txt('GATE',75,Y(-47)+13,32);
- const service=(x,w,label,col)=>{rect(X(x),Y(-59),w*7.34,92,col);txt(label,X(x+w/2),Y(-68)+14,40,'white','center')};
+ rect(56,Y(-58),866,112,'#c5b69a');txt('ACCESS ROAD',X(47),Y(-47)+13,39,ink,'center');
+ rect(48,Y(-58),16,112,ink);txt('GATE',75,Y(-47)+13,32);
+ const service=(x,w,label,col)=>{rect(X(x),Y(-77),w*7.34,92,col);txt(label,X(x+w/2),Y(-68)+14,40,'white','center')};
  service(2,20,'1',ink);service(27,28,'P','#466279');service(70,12,'2',teal);service(84,12,'3',teal);
- dot(X(-5),Y(-71.1),28,'white');dot(X(-5),Y(-71.1),21,red);
+ dot(X(-.2),Y(-71.1),28,'white');dot(X(-.2),Y(-71.1),21,red);
  const a=978;txt('Growing areas',a,228,50);
  for(const [j,col,name] of [[0,blue,'Under panels'],[1,amber,'Between panels'],[2,teal,'Water pump']]){
   const y=302+69*j;if(j===2)dot(a+23,y-14,17,col);else rect(a,y-38,46,39,col);
@@ -1260,6 +1453,20 @@ function nurseryMap(){
  }
  dot(a+22,916,22,red);txt('You are here',a+68,931,46,red);
  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+ const clean=g.getImageData(0,0,1536,1024);
+ let previous=0;
+ mapEmphasis=mode=>{
+  if(previous===mode)return;
+  previous=mode;g.putImageData(clean,0,0);
+  if(mode){
+   g.save();g.strokeStyle='#0c7662';g.lineWidth=12;g.lineJoin='round';
+   const frame=(x,y,w,h)=>{g.strokeRect(x,y,w,h)};
+   if(mode===1){frame(84,410,798,538);frame(955,165,550,307)}
+   else{frame(45,170,893,227);frame(955,503,550,364)}
+   g.restore();
+  }
+  tex.needsUpdate=true;requestRender()
+ };
  box(8.12,5.49,.2,steel,64.7,4.6,-81.54);
  const face=new THREE.Mesh(new THREE.PlaneGeometry(7.96,5.31),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));
  face.rotation.y=Math.PI/2;face.position.set(-9.62,4,-71.1);scene.add(face);
@@ -1283,10 +1490,11 @@ nurseryMap();// Information board at the former map location. This is a summary,
   ['Handwashing','Wash with soap and potable water before eating.'],
   ['Toilets and supplies','Report missing soap, towels or unsafe facilities.']
  ].entries()){
-  const y=228+j*192;
-  rect('#d7e8e3',52,y,1432,160);rect('#167369',52,y,12,160);
-  label(head,94,y+65,58);label(detail,94,y+124,45);
+  const y=211+j*154;
+  rect('#d7e8e3',52,y,1432,143);rect('#167369',52,y,12,143);
+  label(head,94,y+58,54);label(detail,94,y+114,43);
  }
+ crewNames.forEach((name,n)=>{crewIcon(g,n,100+n*367,744,103);label(name,164+n*367,760,43,crewColors[n])});
  rect('#12344a',0,820,1536,204);
  label('Report unsafe conditions',56,895,56,'#fff');
  label('1-800-321-OSHA (6742)     •     osha.gov',56,978,65,'#ffd463');
@@ -1296,6 +1504,174 @@ nurseryMap();// Information board at the former map location. This is a summary,
 }
 
 
+// Portable station and two distinct service vehicles. Shared hardware is instanced.
+const portableBay=new THREE.Group(),serviceBay=new THREE.Group();
+portableBay.name='Portable welfare station';serviceBay.name='Authorized service vehicles';
+scene.add(portableBay,serviceBay);
+const vehicleVariants={};
+let stationMode='permanent',visit='none',refresh413=()=>{};
+{
+ const cream=mat(0xeaece2),sea=mat(0x126660),rib=mat(0x31897f),black=mat(0x202b2c),rim=mat(0x99a3a2,.32,.51),blue=mat(0x1677a4),white=mat(0xf5f5ef),rubber=mat(0x191d20),orange=mat(0xff711c),glass=mat(0x25404d,.23,.48),red=mat(0xb31e16),amber=mat(0xffb420),olive=mat(0x7b923d);
+ let root,batch;
+ function start(g){root=g;batch=pvBatch(g)}
+ function b(m,x,y,z,w,h,d,angle=0){batch.part(m,[x,y,z],[w,h,d],angle?new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),angle):null,false,true)}
+ function shape(g,m,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;root.add(o);return o}
+ function drum(m,x,y,z,r,h,axis='y',top=r){
+  const o=shape(cachedGeometry(THREE.CylinderGeometry,top,r,h,32),m,x,y,z);
+  if(axis==='x')o.rotation.z=Math.PI/2;if(axis==='z')o.rotation.x=Math.PI/2;return o
+ }
+ function badge(x,y,z,w,h,title,bg,ang=0){
+  const c=document.createElement('canvas');c.width=512;c.height=Math.round(512*h/w);
+  const a=c.getContext('2d');a.fillStyle=bg;a.fillRect(0,0,512,c.height);a.fillStyle='#ffffff';a.textAlign='center';a.textBaseline='middle';a.font='bold '+Math.floor(.65*c.height)+'px Arial';a.fillText(title,256,c.height/2,473);
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+  const o=shape(cachedGeometry(THREE.PlaneGeometry,w,h),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}),x,y,z);o.rotation.y=ang;o.castShadow=false
+ }
+ start(portableBay);
+ // Fluted enclosure, vent screens, privacy latch, roof and skid.
+ b(black,75,.19,-67,4.2,.38,4.4);b(sea,75,3.86,-67,3.94,7,4.08);
+ for(const side of [-1,1]){
+  for(let j=-3;j<=3;j++)b(rib,75+side*1.98,3.48,-67+j*.53,.13,5.83,.21);
+  b(black,75+side*1.99,6.88,-67,.1,.55,2.98);
+  for(let j=-1;j<=1;j++)b(rib,75+side*2.05,6.88+j*.16,-67,.15,.064,3.04)
+  b(rib,75+side*1.77,3.85,-64.91,.26,6.99,.2);
+ }
+ b(cream,75,7.4,-67,4.27,.21,4.45);b(cream,75,7.57,-67,3.98,.18,4.1);
+ drum(black,76.4,6.7,-69.2,.13,2.6);drum(black,76.4,8,-69.2,.21,.12);
+ b(black,75,3.64,-64.9,3.09,6.47,.14);b(rib,75,3.64,-64.8,2.97,6.36,.13);
+ for(let j=-2;j<=2;j++)b(sea,75+j*.5,1.97,-64.71,.31,2.5,.08);
+ for(let j=0;j<3;j++)b(rim,73.5,1.05+2.5*j,-64.66,.2,.36,.09);
+ b(black,76.1,3.6,-64.61,.14,.79,.19);b(cream,76.1,4.25,-64.68,.34,.28,.11);
+ badge(75,5.61,-64.706,2.42,.65,'RESTROOM','#113839');
+ badge(75,4.73,-64.7,1.5,.38,'VACANT','#246247');
+ // Self-contained wash station and covered towel bin.
+ b(black,79,.2,-65.6,2.74,.39,2.41);b(rib,79,1.62,-65.6,2.58,2.79,2.21);
+ b(cream,79,3.02,-65.6,2.75,.25,2.37);b(rim,79,3.16,-65.48,1.83,.05,1.31);
+ b(sea,79,4.15,-66.59,2.68,2.19,.21);b(white,78.34,4.35,-66.24,.54,.87,.48);
+ b(blue,78.34,4,-65.98,.28,.17,.14);b(cream,79.57,4.45,-66.24,.95,.79,.44);b(white,79.57,3.93,-66.18,.54,.31,.04);
+ batch.run(rim,.07,[79,3.1,-66.1],[79,3.8,-66.1],[79,3.8,-65.46],[79,3.59,-65.46]);
+ b(black,79,.24,-64.19,.7,.18,.51);badge(79,2.28,-64.48,2.16,.4,'HANDWASH ONLY','#15353b');badge(79,1.61,-64.48,2.16,.36,'DO NOT DRINK','#15353b');
+ drum(black,81.23,1.1,-65.75,.65,2.22);drum(rim,81.23,2.24,-65.75,.69,.12);
+ // Covered drinking dispenser and dedicated potable supply tank.
+ b(black,69.4,.17,-68.5,4.25,.35,4.25);drum(blue,69.4,2.36,-68.5,1.95,4.05);
+ for(const y of [.6,1.08,3.79,4.1])drum(blue,69.4,y,-68.5,2,.13);
+ drum(blue,69.4,4.62,-68.5,1.95,.5,'y',.92);drum(black,69.4,4.99,-68.5,.69,.24);
+ badge(69.4,2.82,-66.52,2.64,.56,'POTABLE WATER','#103456');
+ b(sea,71.65,1.12,-64.35,1.68,2.22,1.67);drum(blue,71.65,3.25,-64.35,.76,2.05);drum(white,71.65,4.32,-64.35,.81,.17);
+ b(white,71.65,2.56,-63.53,.23,.24,.31);drum(cream,70.74,3.32,-64.35,.18,1.39);
+ badge(71.65,1.66,-63.5,1.57,.36,'DRINKING WATER','#124f64');badge(71.65,1.25,-63.5,1.57,.34,'AGUA POTABLE','#124f64');
+ batch.flush();
+ start(serviceBay);
+ // Compact cab-over truck, parked beside the pickup, facing the access road.
+ serviceBay.position.set(50,roadSurfaceY,-69);
+ b(black,0,1.87,0,5.56,.66,19.54);b(cream,0,3.49,6.82,7.17,3.31,5.97);
+ b(glass,0,6.02,6.88,6.98,2.58,5.49);b(cream,0,7.43,6.9,7.24,.25,5.88);
+ b(cream,0,6.16,4.07,7.18,2.74,.32);b(black,0,5.14,9.73,7.11,.23,.12);
+ b(black,0,3.42,9.84,4.15,1.87,.21);b(rim,0,1.97,9.98,7.28,.59,.46);
+ for(let j=0;j<6;j++)b(rim,0,2.81+j*.25,9.97,4,.08,.15);
+ for(const k of [-1,1]){
+  for(const z of [4.47,6.14,9.54])b(cream,k*3.46,6.12,z,.22,2.51,.21);
+  b(cream,k*3.53,4.4,6.92,.18,1.22,5.65);b(black,k*3.65,4.62,5.17,.15,.11,.62);
+  b(black,k*3.92,5.52,9.16,1,.11,.11);b(black,k*4.33,6.09,9.16,.21,1.15,.56);
+  b(white,k*2.85,3.24,9.87,1.15,.68,.21);b(amber,k*2.85,3.83,9.88,1.17,.23,.21);
+  drum(amber,k*2.63,7.79,6.8,.26,.52);
+  b(rim,k*3.35,2,-.89,.68,1.63,4.03);b(cream,k*3.58,2.85,-3,.16,.4,13.6);
+  for(let j=0;j<8;j++)b(red,k*3.68,2.85,-9+j*1.64,.07,.26,.8);
+  for(const z of [-6.35,6.7]){
+   drum(rubber,k*3.3,1.42,z,1.43,1.02,'x');drum(rim,k*3.83,1.42,z,.87,.14,'x');drum(black,k*3.93,1.42,z,.38,.14,'x');
+   for(let j=0;j<8;j++)batch.run(black,.075,[k*3.85,1.42+.62*Math.cos(j*.7854),z+.62*Math.sin(j*.7854)],[k*3.95,1.42+.62*Math.cos(j*.7854),z+.62*Math.sin(j*.7854)]);
+  }
+ }
+ for(const x of [-4.95,4.95]){
+  b(black,x,.11,11.15,1.03,.18,1.03);drum(orange,x,.91,11.15,.45,1.55,'y',.08);drum(white,x,1.06,11.15,.27,.26,'y',.2)
+ }
+ // Cab trim, divided glazing, mirror arms, wipers, lights and wheel arches.
+ const lamp=mat(0xd3e5ec,.18,.35);
+ b(black,0,6.23,9.66,.09,2.32,.08);
+ b(black,0,5.08,9.83,7.04,.13,.11);
+ b(black,0,7.21,9.77,7.22,.09,.38);
+ b(black,0,1.59,9.96,6.69,.22,.28);
+ badge(0,1.98,10.23,1.18,.5,'FL  814','#1f453d');
+ for(const k of [-1,1]){
+  batch.run(black,.038,[k*1.85,5.1,9.83],[k*1.27,5.54,9.83]);
+  batch.run(black,.034,[k*.51,5.48,9.84],[k*2.57,5.68,9.84]);
+  b(black,k*2.83,3.21,9.91,1.28,.94,.12);
+  b(lamp,k*2.83,3.21,10.01,1.1,.65,.11);
+  b(black,k*2.83,3.21,10.08,.08,.67,.05);
+  b(black,k*3.62,5.31,9.18,.22,.28,.29);
+  batch.run(black,.054,[k*3.61,6.99,9.12],[k*4.34,6.76,9.16],[k*4.34,5.48,9.16]);
+  b(rim,k*4.46,6.1,9.16,.06,1.05,.42);
+  b(black,k*3.608,4.15,4.71,.06,2.45,.04);
+  b(black,k*3.608,4.15,9.26,.06,2.45,.04);
+  b(black,k*3.48,1.47,4.32,1.1,.22,1.33);
+  b(rim,k*3.62,1.63,4.32,1,.09,1.31);
+  for(const z of [6.7,-6.35]){
+   for(let j=0;j<14;j++){
+    const a=(j+.5)*Math.PI/14;
+    b(black,k*3.64,1.42+1.58*Math.sin(a),z+1.58*Math.cos(a),.65,.14,.39,Math.PI/2-a)
+   }
+   b(rubber,k*3.46,.91,z-1.67,1.23,1.58,.13)
+  }
+  b(red,k*2.69,1.82,-9.8,1.32,.51,.18);
+ }
+ const shade=document.createElement('canvas');shade.width=shade.height=96;
+ const pen=shade.getContext('2d'),fade=pen.createRadialGradient(48,48,0,48,48,48);
+ fade.addColorStop(0,'#140f0ac0');fade.addColorStop(.55,'#140f0a7a');fade.addColorStop(1,'#140f0a00');pen.fillStyle=fade;pen.fillRect(0,0,96,96);
+ const under=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shade),transparent:true,depthWrite:false});
+ for(const [x,z,w,h] of [[0,0,12,26],[6.1,6.8,2.9,2.3],...[3.4,-3.4].flatMap(x=>[6.7,-6.35].map(z=>[x,z,2.7,3.4]))]){
+  const o=shape(cachedGeometry(THREE.PlaneGeometry,w,h),under,x,.019,z);o.rotation.x=-Math.PI/2;o.castShadow=false;o.renderOrder=2
+ }
+ batch.flush();
+ for(const water of [false,true]){
+  const g=new THREE.Group();vehicleVariants[water?'water':'waste']=g;serviceBay.add(g);start(g);
+  const paint=water?blue:olive,color=water?'#164974':'#354829',title=water?'POTABLE WATER':'SANITATION SERVICE';
+  drum(paint,0,5.47,-3,3,10.8,'z');
+  for(const z of [-8.4,2.4])shape(cachedGeometry(THREE.SphereGeometry,3,24,12),paint,0,5.47,z).scale.z=.31;
+  for(const z of [-7.8,-4.6,-1.4,1.8])drum(rim,0,5.47,z,3.04,.17,'z');
+  drum(black,0,8.56,-4,.73,.34);b(paint,0,4.5,9.87,6.92,.68,.14);badge(0,4.5,9.96,5.6,.61,title,color);
+  for(const side of [-1,1]){
+   const m=new THREE.MeshBasicMaterial({map:badgeMap,transparent:true,depthWrite:false,toneMapped:false});
+   const q=new THREE.PlaneGeometry(1.55,1.55),uv=q.attributes.uv;
+   for(let k=0;k<uv.count;k++)uv.setX(k,(uv.getX(k)+(water?2:3))/4);
+   const sign=shape(q,m,side*3.09,5.82,-6.63);sign.rotation.y=side*Math.PI/2;sign.castShadow=false;
+  }
+  for(const side of [-1,1])badge(side*3.08,5.85,-3,6.7,1.11,title,color,side*Math.PI/2);
+  if(!water){
+   for(let j=0;j<4;j++)shape(cachedGeometry(THREE.TorusGeometry,1.05,.136,9,30),black,3.05+j*.26,4.63,.55).rotation.y=Math.PI/2;
+   batch.run(black,.185,[3.3,3.8,1.15],[3.3,3.45,-8.1],[2.4,3.45,-9.48]);drum(rim,2.4,3.45,-9.52,.27,.46,'z');
+  }else{
+   b(cream,3.34,3.78,1,1.11,1.72,2.45);badge(3.91,3.86,1,2,.54,'FILL POINT',color,Math.PI/2)
+  }
+  batch.flush()
+ }
+ const tech=buildPosedWorker(56.1,-62.2,-2.03,0x304352,0x986b49,'notes');
+ const techInfo=workerVisuals.pop();tech.userData.info=techInfo.variant;tech.position.sub(serviceBay.position);serviceBay.add(tech);
+}
+function changeStation(m,v,manual=false){
+ if(m==='permanent')v='none';
+ if(m===stationMode&&visit===v&&!manual)return;
+ stationMode=m;visit=v;
+ permanentBay.visible=m==='permanent';portableBay.visible=!permanentBay.visible;
+ serviceBay.visible=v!=='none';
+ visitingCrew.value=v==='water'?2:3;
+ const tech=serviceBay.children.at(-1);
+ tech.name=crewNames[visitingCrew.value]+' crew';
+ const color=tech.children[0].geometry.attributes.color,tags=workerPoseGeometry(tech.userData.info).tags;
+ const shirt=new THREE.Color(v==='water'?0x79b9df:0x3a4046);
+ for(let j=0;j<tags.length;j++)if(tags[j]===3)color.setXYZ(j,shirt.r,shirt.g,shirt.b);
+ color.needsUpdate=true;
+ for(const [k,obj] of Object.entries(vehicleVariants))obj.visible=k===v;
+ if(manual&&!overview&&!isWalkable(camera.position.x,camera.position.z)){
+  const x=camera.position.x,z=camera.position.z;
+  for(let j=0;j<40;j++)if(isWalkable(x,z+j)){camera.position.z=z+j;break}
+  updateLocation()
+ }
+ refresh413();invalidateShadows()
+}
+portableBay.visible=serviceBay.visible=false;
+
+const fixedBounds=facilityBounds.splice(0,5);
+const portableBounds=[[75,-67,2.1,2.32],[79,-65.5,1.43,1.44],[81.23,-65.75,.67,.67],[69.4,-68.5,2.14,2.14],[71.65,-64.35,1,.95]];
+const fleetBounds=[[50,-69,4.43,10.3],[56.1,-62.2,1.25,1],[45.05,-57.85,.53,.53],[54.95,-57.85,.53,.53]];
 function isWalkable(x,z){
  // Hard site perimeter: the player cannot pass through the perimeter fence.
  if(x< -10||x>108||z< -82||z>72)return false;
@@ -1306,9 +1682,9 @@ function isWalkable(x,z){
  // Building footprints are solid obstacles.
  if(Math.abs(x+9.75)<.65&&Math.abs(z+63)<3.8)return false;
  if(Math.abs(x+9.4)<.75&&z>=-58.5&&z<=-35.5)return false;
- if(Math.abs(x-76)<5.0&&Math.abs(z+68)<4.0)return false;
+ if(permanentBay.visible&&Math.abs(x-76)<5.0&&Math.abs(z+68)<4.0)return false;
  for(const [sx,sz,r] of shelterObstacles)if(Math.hypot(x-sx,z-sz)<r+.35)return false;
- for(const obstacles of [facilityBounds,benchObstacles,barrowObstacles,bagObstacles,coolerObstacles])for(const [ox,oz,hx,hz] of obstacles){
+ for(const obstacles of [facilityBounds,benchObstacles,barrowObstacles,permanentBay.visible?bagObstacles:[],permanentBay.visible?fixedBounds:portableBounds,serviceBay.visible?fleetBounds:[],coolerObstacles])for(const [ox,oz,hx,hz] of obstacles){
   const dx=Math.max(0,Math.abs(x-ox)-hx),dz=Math.max(0,Math.abs(z-oz)-hz);
   if(Math.hypot(dx,dz)<.35)return false;
  }
@@ -1375,7 +1751,7 @@ function refreshGroundZones(){
    const z=-82+(j+.5)/2;
    const under=rows.some(r=>z>=r&&z<r+projection/2);
    const between=rows.some((r,k)=>k>0&&z>=rows[k-1]+projection/2&&z<r-projection/2);
-   if(under&&edu.part!==1||between&&edu.part!==0)
+   if(under||between&&edu.part!==0)
     zonePixels.fill(under?zoneBlue:zoneYellow,j*ZW+growingFirst,j*ZW+growingEnd);
   }
  }
@@ -1456,7 +1832,7 @@ function batchStaticMeshes(){
  const groups=new Map();
  scene.traverseVisible(o=>{
   if(previewHardware.includes(o)||!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||Array.isArray(o.material)||o.material.transparent||o.material===truckPaint||o.geometry.morphAttributes.position||o.matrixWorld.determinant()<=0||o===skyMesh||o===ground)return;
-  let parent=o.parent;while(parent&&parent!==scene){if(parent===measurementGroup||parent===groundLegends)return;parent=parent.parent;}
+  let parent=o.parent;while(parent&&parent!==scene){if(parent===permanentBay||parent===portableBay||parent===serviceBay||parent===measurementGroup||parent===groundLegends)return;parent=parent.parent;}
   const pos=new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
   const key=[o.geometry.uuid,o.material.uuid,o.castShadow,o.receiveShadow,o.renderOrder,Math.floor(pos.x/24),Math.floor(pos.z/24)].join('|');
   if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o);
@@ -1491,7 +1867,7 @@ async function prepareView(){
  const screen=document.getElementById('loadingScreen');
  const detail=document.getElementById('loadDetail');detail.textContent='Press any key or tap anywhere to explore';document.getElementById('loadingStatus').classList.add('ready');if(assetErrors||failed)detail.textContent+=' (Some assets failed to load; fallbacks are in use.)';
  if(groundOverlay.visible)zoneButton.click();if(!animateSolarTime)animateTimeButton.click();restore();
- byId('guide').innerHTML='Guided tour<small>7 stops · 6 min 18 s</small>';
+ byId('guide').innerHTML='Guided tour<small>18 cards · 8 min 13 s</small>';
  byId('explore').innerHTML='Explore freely<small>Self-paced</small>';
  const guided=await new Promise(resolve=>{
   function choose(e){
@@ -1541,10 +1917,6 @@ for(let i=1;i<=2900;i++){
  timeline.push([t,s]);if(s===22){pumpStart=t;timeline.push([t+3,s])}if(s===156){turnStart=t;timeline.push([t+4,s])}if([10,95,290].includes(s))timeline.push([t+1.25,s]);
 }
 const duration=timeline.at(-1)[0];
-function tourClock(){
- const h=Math.round((9+8*(tourTime-THREE.MathUtils.clamp(tourTime-turnStart,0,4)-THREE.MathUtils.clamp(tourTime-pumpStart,0,3))/(duration-7))*20)/20;
- if(+timeSlider.value!==h){timeSlider.value=h;updateSun();refreshGroundZones();}
-}
 const sectionReadout=document.createElement('div');
 sectionReadout.id='sectionReadout';sectionReadout.hidden=true;viewport.append(sectionReadout);
 function sectionView(){
@@ -1563,7 +1935,7 @@ function setTour(on){
  crosshair.style.display=on?'none':'block';
  if(on){
   document.exitPointerLock?.();overview=false;walk=true;applyCameraLens();prompt.style.display='none';
-  tourTime=0;last=performance.now();camera.position.set(-5,playerHeight,-47);aim(0);tourClock();updateLocation();
+  tourTime=0;last=performance.now();camera.position.set(-5,playerHeight,-47);aim(0);updateLocation();
   status.textContent='Guided tour · Move to take control';
  }else{resetSolarAnimation();status.textContent='Explore freely';}
  requestRender();
@@ -1582,7 +1954,7 @@ function stepTour(dt){
  while(hi-lo>1){const m=(hi+lo)>>1;if(timeline[m][0]<tourTime)lo=m;else hi=m}
  const [t0,s0]=timeline[lo],[t1,s1]=timeline[hi],s=THREE.MathUtils.lerp(s0,s1,(tourTime-t0)/(t1-t0));
  const [x,z]=tourPos(s);moveWithCollision(x-camera.position.x,z-camera.position.z);
- aim(s);sectionView();tourClock();updateLocation();
+ aim(s);sectionView();updateLocation();
  if(tourTime>=duration){setTour(false);finishPanel.hidden=false}
 }
 
@@ -1591,7 +1963,7 @@ function stepTour(dt){
 let frameMean=1/60,lessonTravel=false;
 function cameraSeconds(dt){
  if(dt<=0)return 0;
- const capped=Math.min(dt,.05,frameMean*1.65);
+ const capped=Math.min(dt,.05,frameMean*(edu.on&&lessonTravel?1.22:1.65));
  frameMean+=.27*(capped-frameMean);
  return frameMean;
 }
@@ -1670,6 +2042,7 @@ function initNature(){
  float folds=sin(vLocal.y*24.+vLocal.x*6.+sin(vLocal.z*5.));
  diffuseColor.rgb*=.982+.028*weave+.036*folds;
  diffuseColor.rgb*=mix(vec3(.77,.68,.59),vec3(1.),smoothstep(.0,.7,vLocal.y));`);
+ printVests();
  const c=document.createElement('canvas');c.width=c.height=96;
  const ctx=c.getContext('2d'),g=ctx.createRadialGradient(48,48,0,48,48,48);
  g.addColorStop(0,'rgba(10,7,3,.69)');g.addColorStop(.42,'rgba(12,8,5,.43)');g.addColorStop(1,'rgba(15,9,4,0)');
@@ -1822,12 +2195,17 @@ function quality(q){
 function showAuto(){graphicsSelect.value='auto';qualityHint.textContent='Automatic · '+graphicsQuality+' · '+Math.round(renderer.getPixelRatio()/devicePixelRatio*100)+'% resolution'}
 graphicsSelect.onchange=()=>quality(graphicsSelect.value);
 let samples=0,totalTime=0,fast=0;
+let pendingTourQuality=null;
 function adapt(dt){
  if(!autoQuality||dt<=0||document.hidden)return;
  totalTime+=Math.min(1,dt);samples++;
  if(totalTime<3||samples<6)return;
  const fps=samples/totalTime;totalTime=samples=0;
  fast=fps>52?fast+1:0;
+ if(edu.on&&fps<24&&lessonTravel){pendingTourQuality=fps;return}
+ adjustQuality423(fps)
+}
+function adjustQuality423(fps){
  const levels=['performance','balanced','high'],idx=levels.indexOf(graphicsQuality);
  if(fps<24||(!edu.on&&fast>=3)){
   const next=levels[THREE.MathUtils.clamp(idx+(fps<24?-1:1),0,2)];
@@ -1896,24 +2274,30 @@ function dayBudget(){
 
 // Size the three measurement views to the viewport left free by the caption.
 // Projected dashes have a constant screen width. They use the scene depth buffer.
+const spanX=52.5,spanY=.055,walkX=48,walkY=.055;
 const aisleInk=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,depthTest:true,depthWrite:false,transparent:true,opacity:.91,toneMapped:false}));
 aisleInk.name='Aisle dimensions';aisleInk.frustumCulled=false;aisleInk.visible=false;aisleInk.renderOrder=15;scene.add(aisleInk);
+const rulerBorder=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color:0x15232c,side:THREE.DoubleSide,transparent:true,opacity:.74,depthWrite:false,toneMapped:false}));
+rulerBorder.renderOrder=14;rulerBorder.frustumCulled=false;aisleInk.add(rulerBorder);
 function aisleRuler(w,h,near,far,left,right){
+ for(const layer of [rulerBorder,aisleInk]){
+ const pad=layer===rulerBorder?.8:0;
  const coords=[];
  function ruler(x,y,a,b){
   const start=new THREE.Vector3(x,y,a).project(camera),end=new THREE.Vector3(x,y,b).project(camera);
   const dx=(end.x-start.x)*w/2,dy=(end.y-start.y)*h/2,len=Math.hypot(dx,dy);
   const point=(u,v)=>new THREE.Vector3(start.x+(dx*u-dy*v)*2/(w*len),start.y+(dy*u+dx*v)*2/(h*len),start.z+(end.z-start.z)*u/len).unproject(camera);
   function strip(l,r,t,b){
-   const p=[point(l,t),point(r,t),point(r,b),point(l,b)];
+   l-=pad;r+=pad;t-=pad;b+=pad;const p=[point(l,t),point(r,t),point(r,b),point(l,b)];
    for(const j of [0,1,2,0,2,3])coords.push(...p[j].toArray());
   }
   for(let k=0;k<len;k+=10)strip(k,Math.min(k+5.5,len),-.93,.93);
   for(const k of [0,len])strip(k-1,k+1,-6,6);
  }
- ruler(69,low,left,right);ruler(69,.12,near,far);if(widePreview)ruler(69,.12,far,far+2);
- aisleInk.geometry.dispose();aisleInk.geometry=new THREE.BufferGeometry();
- aisleInk.geometry.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));aisleInk.visible=true;
+ ruler(spanX,spanY,left,right);ruler(walkX,walkY,near,far);if(widePreview)ruler(walkX,walkY,far,far+2);
+ layer.geometry.dispose();layer.geometry=new THREE.BufferGeometry();
+ layer.geometry.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));}
+ aisleInk.visible=true;
 }
 
 function measurementView(s,w,h,portrait){
@@ -1957,7 +2341,7 @@ function measurementPins(i){
  }
  if(i===2){
   for(const [shade,z,name] of [[true,-17.3,'Philodendron'],[false,-6,'Hibiscus']]){
-   if(phase===0&&!shade||phase===1&&shade)continue;
+   if(phase===0&&!shade)continue;
    const [x,y]=project(8,3.2,z);
    const data=byId(shade?'clockShadeClimate':'clockSunClimate').textContent;
    const delta=climateTemplates.get(shade).material.map.userData.comparison.split(' · ')[0];
@@ -1970,14 +2354,14 @@ function measurementPins(i){
  else if(i===4){
   const leftEdge=rows[0]+projection/2,rightEdge=rows[1]-projection/2;
   const near=rows[0]+5.4+5/12,far=rows[1]-13-5/12;
-  const a=project(69,low,leftEdge),b=project(69,low,rightEdge);
-  aisleRuler(w,h,near,far,leftEdge,rightEdge);tag((a[0]+b[0])/2+38,(a[1]+b[1])/2-25,unitText('Panel gap · 12 ft'));
-  const A=project(69,.12,near),B=project(69,.12,far);
-  tag((A[0]+B[0])/2-15,(A[1]+B[1])/2+23,unitText('Aisle · 6.77 ft'));
+  const a=project(spanX,spanY,leftEdge),b=project(spanX,spanY,rightEdge);
+  aisleRuler(w,h,near,far,leftEdge,rightEdge);tag((a[0]+b[0])/2,(a[1]+b[1])/2-21,unitText('Panel gap · 12 ft'));
+  const A=project(walkX,walkY,near),B=project(walkX,walkY,far);
+  tag((A[0]+B[0])/2,(A[1]+B[1])/2+23,unitText('Aisle · 6.77 ft'));
   if(widePreview){
-   const C=project(69,.12,far+2);
+   const C=project(walkX,walkY,far+2);
 
-   tag(C[0]+22,Math.max(B[1],C[1])+23,unitText('+2 ft'));
+   tag((C[0]+B[0])/2,Math.max(B[1],C[1])+(C[0]-A[0]<202?51:23),unitText('+2 ft'));
   }
  }else{
   const L=project(100,high,-14),R=project(100,low,-28),base=project(100,0,-21)[1];
@@ -2017,19 +2401,26 @@ const ease=(v,a=0,b=1)=>THREE.MathUtils.smoothstep(v,a,b);
 // Each physical stop can have multiple timed cards.
 // Teaching points along a continuous camera route.
 const stops48={
+ 22:{title:'Grower response',text:'',pins:[],links:[]},
+ 23:{title:'Utility offer',text:'',pins:[],links:[]},
+ 18:{title:'A portable alternative',text:'The grower can remove this station when the agreement ends. The toilet stores waste on site. The foot-operated sink has separate tanks for clean water and used wash water.',more:'A portable unit left in continuous use may require permanent-placement approval. Confirm the proposed use with the permitting authority. The shelter stays in place.',links:[],pins:[[75,5.6,-64.7,'Self-contained toilet'],[79,3,-65,'Wash station'],[71.65,3.4,-63.5,'Drinking water']]},
+ 19:{title:'Who enters the solar farm?',text:'Florida requires field toilets to be emptied at least weekly. Year-round use could mean about 52 scheduled visits a year. Each visit needs a route that keeps the truck clear of electrical equipment.',more:'A shared visitor list can simplify check-in. Agree on escort arrangements and photography rules. Confirm that the sanitation provider holds the required permit and arrange backup service.',links:[],pins:[[50,5,-59,'Waste collection'],[56.1,4.7,-62.2,'Service technician']]},
+ 20:{title:'Delivering drinking water',text:'A dedicated potable-water truck supplies the crew. The grower needs a backup supply if a delivery is delayed. Irrigation water comes from a separate agricultural well.',more:'Keep drinking water cool and protected. Clean and sanitize drinking-water containers daily. Reserve dedicated transfer equipment for potable water and keep it separate from waste equipment.',links:[],pins:[[50,6,-60,'Potable water'],[53.8,3.9,-68,'Fill point']]},
+ 21:{title:'Planning for shared access',text:'Portable facilities need less construction up front. Over time, repeated visits raise questions about liability and confidentiality. The land agreement should specify who authorizes entry and how crews maintain sanitation if access is delayed.',more:'In this hypothetical arrangement the grower maintains vegetation in exchange for use of the land. A short agreement can favor removable equipment. A longer agreement may justify permanent connections. The next view traces those permanent connections.',links:[],pins:[[69.4,4,-67,'Potable supply'],[79,2,-64.5,'Wash water storage']]},
+
  12:{title:'From the panels to the road',text:'Cables beneath the panels carry direct current to the string inverter. The inverter converts it to alternating current. Its disconnect gives technicians a way to isolate part of the circuit.',more:'Each white inverter serves one array. The feeder takes power to the AC collection cabinet inside the striped barrier. The smaller data link carries monitoring signals.',links:[],
    pins:[[-1.99,3.4,-25,'String inverter'],[-1.72,.1,-25.68,'Feeder conduit']]},
  13:{title:'Water for the nursery',text:'The agricultural well supplies the irrigation filters. The round dials show water pressure. A change in pressure can prompt a filter inspection.',more:'This station sits near the entrance. The filter vessels trap debris before water reaches the drip lines. The gauges are illustrative. The tour does not measure pressure or simulate filter clogging.',links:[],
    pins:[[-1.65,1.9,-29.5,'Wellhead'],[-1.65,2,-33.9,'Filter vessel'],[-2,3.5,-32.3,'Pressure gauge'],[-2.12,2.45,-30.7,'Pump control']]},
  1:{title:'Water at each row',text:'The booster pump raises water pressure. The header feeds the drip lines, and small emitters release water beside each pot.',more:'Water and pesticide spray can reach electrical connections. Before pump service, have qualified personnel verify isolation of its electrical supply. Sunlit PV modules can still produce voltage.',links:[],
-   pins:[[-3,.83,-21,'Booster pump'],[.4,.2,-21,'Irrigation header'],[3,.18,-19,'Drip emitter']]},
+   pins:[[-3.36,.93,-21,'Booster pump'],[.4,.2,-21,'Irrigation header'],[3,.18,-19,'Drip emitter']]},
  14:{title:'Inside the striped barrier',text:'Red feeders carry power to the AC cabinet. The transformer raises voltage and switchgear isolates circuits. Orange lines carry monitoring data from the weather mast and inverters.',more:'The sensor mast represents wind, sunlight and air measurements. Tour readings are simulated. The outgoing power line runs underground to a substation beyond the fence.',links:[0,4],
    pins:[[7,5.6,-66.4,'AC collection'],[18,3.9,-65.6,'Transformer'],[13,5.6,-66.4,'Switchgear'],[24,9,-72,'Weather mast']]},
  6:{title:'Rest and shade',text:'The open shelter gives workers a shaded place to rest. Breaks depend on the heat, the work and the protective clothing worn.',links:[],pins:[[89,6.8,-64,'Rest shelter']]},
- 7:{title:'Handwashing after fieldwork',text:'After fieldwork, workers can wash with soap and potable water, dry their hands with single-use towels and dispose of them in the bin.',links:[],pins:[[78.06,4.1,-64,'Soap'],[80.06,4.1,-64,'Single-use towels'],[81,1.25,-62.9,'Waste bin']]},
- 8:{title:'Safe drinking water',text:'Workers can refill bottles or drink at the fountain next to the restroom. Drinking water must be accessible throughout the workday.',links:[],pins:[[70.43,3,-67.7,'Drinking fountain'],[79.04,3.47,-63.6,'Handwashing tap']]},
+ 7:{title:'Handwashing after fieldwork',text:'After fieldwork, workers can wash with soap and potable water, dry their hands with single-use towels and dispose of them in the bin.',links:[],pins:[[75.73,4.1,-64,'Soap'],[76.72,2.8,-63.4,'Wash basin'],[77.74,4.1,-64,'Single-use towels'],[81,1.25,-62.9,'Waste bin']]},
+ 8:{pins:[[79.43,3,-63.43,'Drinking fountain']],links:[]},
  16:{title:'Water and power to the rows',text:'Follow the purple main from the filters to each booster pump. Red branches power the motors. The separate red feeders carry electricity from the inverters back across the road.',more:'The routes illustrate why irrigation repairs and electrical maintenance need coordination. Color identifies the service. It does not establish safe digging depth.',links:[3,0],pins:[[-1.65,2,-32,'Filters'],[-3,.8,-21,'Row pump'],[-1.72,2,-25,'Inverter']]},
- 17:{title:'Water for the crew',text:'The blue line supplies drinking water to the fountain, wash basin and restroom. This supply stays separate from the agricultural well. The red branch powers the lights.',more:'The potable supply enters from outside the site. The equipment behind the restroom represents backflow protection.',links:[1,0],pins:[[70.43,3,-67.7,'Fountain'],[79,3.4,-63.7,'Wash basin'],[75,8,-64.3,'Light']]},
+ 17:{title:'Permanent water service',text:'Back at the permanent station, the blue line supplies drinking water to the fountain, wash basin and restroom. This supply stays separate from the agricultural well. The red branch powers the lights.',more:'The potable supply enters from outside the site. The equipment behind the restroom represents backflow protection.',links:[1,0],pins:[[79.43,3,-63.43,'Fountain'],[76.72,3.4,-63.7,'Wash basin'],[75,8,-64.3,'Light']]},
  15:{title:'Behind the restroom',text:'Wastewater flows to the septic tank. Solids settle there. Liquid continues to the drainfield beyond the fence, where soil provides further treatment.',more:'The cleanout provides access to the drain. The tank location and drainfield are conceptual. A real design depends on available land, soils, groundwater and local approvals.',links:[2],
    pins:[[78,.35,-74.5,'Cleanout'],[78,-1.25,-77,'Septic tank'],[85,-1.3,-93,'Drainfield']]}
 };
@@ -2046,8 +2437,8 @@ function build48(n){
  }
  const risers=[
   [...rows.flatMap(z=>[[-1.72,z-4.68],[-3.36,z-1]]),[7,-68],[13,-68],[18,-68],[75,-68],[-1.65,-29.5]],
-  [[70.22,-67.7],[79.04,-63.43],[67,-72]],
-  [[70.63,-67.7],[79.38,-63.43],[78,-74.5],[76,-68]],
+  [[79.22,-63.43],[76.72,-63.43],[67,-72]],
+  [[79.63,-63.43],[77.06,-63.43],[78,-74.5],[76,-68]],
   [...rows.map(z=>[-4.1,z]),[-1.65,-29.5],[-2.65,-34.4]],
   [...rows.map(z=>[-.5,z-4]),[24,-72],[7,-68]]
  ];
@@ -2081,11 +2472,11 @@ function show48(i){
 // x, eye height, z, yaw, pitch, horizontal span at target, distance, mobile and desktop offsets
 function ride49(n,local,r,w,h,mobile){
  const left=Math.min(355,.39*w)+32;
- const first=[-4,5.4,-50,-166,-1,78,0,0,1];
- const worker=[-4,5.4,-50,-4,3,78,0,0,1];
- const well=[-8.9,5.7,-32,-91,-26,11.7,8.2,1,1];
+ const first=[-4,5.4,-50,-156,-3,mobile?74:62,0,-.40,.90];
+ const worker=first;
+ const well=[-8.65,5.4,-32,-91,-26,10.6,7.3,1,1];
  const inverter=[-8.65,5.4,-25.7,-96,-20,10.6,7.3,1,1];
- const pump=[-8.4,5.4,-20.7,-89,-32,11.8,7.7,1,1];
+ const pump=[-8.65,5.4,-20.7,-89,-32,10.6,7.3,1,1];
  const ail=[-5,5.4,-11.8,-90,-19,mobile?96:lensVerticalFov(camera.aspect),0,1,1];
  const welfare=[81,5.4,-43,0,-5,mobile?Math.max(92,Math.atan(.59/camera.aspect)*360/Math.PI):Math.max(56,Math.atan(12*h/(w-left)/19)*360/Math.PI),0,1,1];
  const irrigation=[3,19,-47,161,-41,32,26,1,1];
@@ -2104,23 +2495,33 @@ function ride49(n,local,r,w,h,mobile){
  }
  let v;
  if(n===0){
-  const keys=[[0,first],[23,first],[31,worker],[46,worker],[54,well],[68,well],[72,inverter],[86,inverter],[90,pump],[104,pump]];
+  const keys=[[0,first],[25,worker],[47,worker],[55,well],[83,well],[87,inverter],[115,inverter],[120,pump],[138,pump]];
   const j=Math.max(1,keys.findIndex(k=>k[0]>=local));
   v=blend(keys[j-1][1],keys[j][1],ease(local,keys[j-1][0],keys[j][0]));
- }else if(n===1&&local<0)v=blend(pump,ail,r);
- else if(n===5){
-  if(local<0)v=blend(welfare,service,ease(r));
-  else if(local<19)v=blend(service,tank,ease(local,13,19));
-  else if(local<49){
-   const f=ease(local,33,49);
-   v=blend(tank,irrigation,f);
-   // Move outward to the road before passing parking, then look along it toward the gate.
-   v[2]=-69.5+22.5*ease(local,33,40);
-   v[3]=-62+223*ease(local,33,49);
-  }else v=blend(irrigation,electric,ease(local,63,72));
+ }else if(n===1&&local<0){
+  // Stop at both ends and keep lateral speed steady through the middle.
+  const u=THREE.MathUtils.clamp(1+local/stages[1].travel,0,1);
+  v=blend(pump,ail,ease(u));
+  v[0]=THREE.MathUtils.lerp(pump[0],ail[0],ease(u,.16,1));
+  v[2]=THREE.MathUtils.lerp(pump[2],ail[2],r);
+ }else if(n===1)v=state(ail);
+ else if(n===4&&local>=0){
+  const bay=[66,7.1,-48,40,-7,24,25,1,1];
+  const front=[76.6,5.4,-49,0,-5,15,15,1,1];
+  if(local<37)v=blend(welfare,bay,ease(local,32,37));
+  else v=blend(bay,front,ease(local,59,65));
+ }else if(n===5){
+  if(local<0)v=blend([76.6,5.4,-49,0,-5,15,15,1,1],service,ease(r));
+  else if(local<22)v=blend(service,tank,ease(local,16,22));
+  else if(local<56){
+   v=blend(tank,irrigation,ease(local,40,56));
+   v[2]=-69.5+22.5*ease(local,40,47);
+  }else v=blend(irrigation,electric,ease(local,71,80));
  }else if(n===6){
-  v=blend(electric,end,ease(r));
-  v[0]=6-6.2*ease(r,0,.64);
+  const map=[...end];map[7]=1;map[8]=1;
+  map[5]=2*Math.atan(Math.max(5.31/.49,7.96/((mobile?w:w-left)/h*.83))/(2*9.42))*180/Math.PI;
+  v=local<0?blend(electric,map,ease(r)):blend(map,end,ease(local,32,35));
+  if(local<0)v[0]=6-6.2*ease(r,0,.64);
  }
  if(!v)return;
  const [x,y,z,a,b,fov,dx,dy]=v;
@@ -2141,7 +2542,7 @@ function pins48(i){
   const p=new THREE.Vector3(x,y,z).project(camera),X=(p.x+1)*w/2,Y=(1-p.y)*h/2;
   const side=X<(w+left)/2?-1:1;
   let a,b;
-  for(const [dx,dy] of [[29,-32],[-29,-32],[36,22],[-36,22],[10,-61],[-18,48]]){
+  for(const [dx,dy] of [...(i===7?[[side*[-36,0,37,27][j],[-27,37,-26,-30][j]]]:[]),...(i===1&&j===0?[[side*(mobile?42:65),12]]:[]),[29,-32],[-29,-32],[36,22],[-36,22],[10,-61],[-18,48]]){
    a=THREE.MathUtils.clamp(X+side*dx,left,w-16);b=THREE.MathUtils.clamp(Y+dy,74,mobile?card.top-16:h-86);
    if(!used.some(([u,v])=>Math.hypot(a-u,b-v)<32))break;
   }
@@ -2151,27 +2552,14 @@ function pins48(i){
  const html='<svg>'+lines+'</svg>'+tags;if(host.dataset.content!==html||!host.childElementCount){host.innerHTML=html;host.dataset.content=html}
 }
 
-const chapters=[
- [0,0,0,104,'Agrivoltaics in U.S. nurseries','Agrivoltaics combines farming and solar power generation on the same land. More efficient land use can make U.S. nurseries more sustainable and competitive.\n\nGrowers must navigate overlapping OSHA requirements, manage electrical hazards near water, coordinate pesticide applications with panel maintenance and avoid overinsurance.',[0]],
- [2,37,37,44,'Growing areas','',[2]],
- [4,81,81,30,'Aisle width and equipment access','The distance between pot rims determines how much room workers have to pass with tools. Allow extra turning space for a loaded wheelbarrow as foliage spreads.',[4]],
- [5,156,156,16,'Clearance beneath the array','Low clearance makes the ground between the center posts and the lower edge inaccessible for routine nursery work. A gap in the outer rows lets workers reach the innermost plants.',[5]],
- [6,196,218,38,'Water, rest and sanitation','Workers need a cool place to recover, drinking water and easy access to a toilet and handwashing supplies.',[6,7,8]],
- [17,218,218,89,'Underground utilities','',[]],
- [10,242,242,9,'Nursery map','',[10]]
-];
-const openingBase=[
- chapters[0],
- [1,0,0,12,'Electrical safety near irrigation','Irrigation and pesticide spray can reach electrical connections. Before servicing the pump, have qualified personnel verify that its power supply is isolated.',[1]],
- [11,0,0,15,'Training and protective gear','A safety helmet protects against head injuries. Electrical hazards may also call for an electrically rated helmet, voltage-rated gloves and specialized training.',[11]]
-];
-const openingCards=[openingBase[0],openingBase[2],[13,0,0,14,'','',[]],[12,0,0,14,'','',[]],openingBase[1]];
-const holds49={0:[23,46,68,86,104],5:[13,33,63,89]};
-const widthCard=[4,81,81,17,'The cost of a wider aisle','Removing the outer hibiscus row frees space for equipment. Would the labor savings justify giving up 32 plants per growing cycle?',[4]];
-const offsets=[[0,31,54,72,90],[0,11,22,33],[0,13],[0],[0,10,24],[0,19,49,72],[0]];
+const chapters=[[0,0,0,138],[2,37,37,32],[4,81,81,25],[5,156,156,22],[6,196,196,84],[17,218,218,98],[23,242,242,36]];
+const offsets=[[0,25,55,87,120],[0,17],[0],[0],[0,14,37,65],[0,22,56,80],[0]];
+const holds49={0:[25,47,83,115,138],4:[14,32,59,84],5:[16,40,71,98],6:[32]};
+const sequence420=[[0,11,13,12,1],[2,2],[4],[5],[6,18,19,7],[17,15,16,14],[23]];
+const ordinal420=(n,part)=>[0,5,7,8,9,13,17][n]+part;
 const stages=[];let lengthSec=0;
 chapters.forEach(([id,s,to,hold],i)=>{
- const from=i?stages[i-1].to:s,travel=[2,4,11,18,8,7,7][i];
+ const from=i?stages[i-1].to:s,travel=[2,6,11,18,8,7,7][i];
  const start=lengthSec+travel;
  stages.push({id,s,to,from,travel,depart:lengthSec,start,end:start+hold});lengthSec=start+hold;
 });
@@ -2182,6 +2570,8 @@ function trackingPosition(k,t){
  return k.s;
 }
 function subject(id,t){
+ if(id===19&&t>=48)return 20;
+ if(id===7&&t>=77)return 8;
  
  return id;
 }
@@ -2192,7 +2582,7 @@ const pins=[
  [],[],[],
  [[76,7.9,-64.3,'Private restroom'],[73,7.35,-64.3,'Vent and door closer'],[79,3.47,-63.7,'Potable-water tap'],[79,2.5,-63.4,'Basin drain'],[78.06,4.1,-64,'Soap'],[80.06,4.1,-64,'Single-use towels'],[81,1.25,-62.9,'Waste bin']],
  [[70.43,3.1,-67.7,'Fountain basin'],[70.43,3.36,-67.1,'Bilingual label'],[70.1,3.13,-67.36,'Drinking fountain'],[70.7,2.47,-67.04,'Push button']],
- [],[],[[-5,5.45,-61,'Worker']]];
+ [],[],[[5,5.38,-35.8,'Nursery worker'],[2.1,5.55,-35.8,'Solar technician']]];
 const potRings=[-15.6,-8].map(z=>{
  const pts=Array.from({length:81},(_,j)=>new THREE.Vector3(51+5/12*Math.cos(j*Math.PI/40),.09,z+5/12*Math.sin(j*Math.PI/40)));
  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineDashedMaterial({color:0xffffff,dashSize:.11,gapSize:.055}));line.computeLineDistances();line.visible=false;scene.add(line);return line;
@@ -2232,13 +2622,15 @@ function stageLayers(i){
 }
 function rowFact(k,v){return '<div>'+k+'<b>'+v+'</b></div>'}
 function facts(i,t){
+ if(i===22||i===23)return;
  if(stops48[i])return facts48(i);
  const u=learnUI;
  let html='';
  if(i===2)return;
- if(i===1||i===11)html='<div><i>1</i>'+(i===1?'Irrigation pump':'Nursery worker')+'</div>';
- if(i===4)html=edu.part?rowFact('Preview · hibiscus across the aisle','64 pots')+rowFact('Wider aisle',unitText('8.77 ft')):rowFact('Philodendrons · left','94 pots')+rowFact('Hibiscus · right','96 pots')+'<small>Three lines per crop along this '+unitText('100 ft')+' aisle</small>';
- if(i===5)html=rowFact('Inaccessible per array',unitText('700 ft²'));
+ if(i===1)html='<div><i>1</i>Irrigation pump</div>';
+ if(i===11)html='<section class="pins48"><div><i>1</i>Nursery worker</div><div><i>2</i>Solar technician</div></section>';
+ if(i===4)html=rowFact('Growing strip under each array',unitText('7 ft'))+(widePreview?rowFact('Preview · hibiscus across the aisle','64 pots')+rowFact('Wider aisle',unitText('8.77 ft')):rowFact('Philodendrons · left','94 pots')+rowFact('Hibiscus · right','96 pots')+'<small>Three lines per crop along this '+unitText('100 ft')+' aisle</small>');
+ if(i===5)html=rowFact('Low clearance per array',unitText('700 ft²'));
  if(i===7||i===8){
   edu.visiblePins=i===7?(t<10?[0,1]:[4,5,6]):[2,3];
   html=edu.visiblePins.map(j=>'<div><i>'+(j+1)+'</i>'+pins[i][j][3]+'</div>').join('');
@@ -2246,6 +2638,7 @@ function facts(i,t){
  if(edu.group!==html){u.lessonFacts.innerHTML=html;edu.group=html}
 }
 function markers(i){
+ if(i===22||i===23)return;
  if(stops48[i])return pins48(i);
  if(i===2||i===4||i===5){measurementPins(i);return}
  
@@ -2260,77 +2653,139 @@ function markers(i){
   const floorX=w>720||w>h?card.right+margin+6:margin;
   const intro=i===1||i===11;
   if(!intro&&(X<floorX-margin||Y>=card.top&&X<=card.right&&card.width>w*.6))continue;
-  const u=THREE.MathUtils.clamp(X+(i===7&&j>=4?(j===4?-1:1):(j%2?-1:1))*43,floorX,w-margin);
+  const u=THREE.MathUtils.clamp(X+(i===11?(j?1:-1):i===7&&j>=4?(j===4?-1:1):(j%2?-1:1))*43,floorX,w-margin);
   let b=intro&&w<=720&&w<h?Math.max(card.bottom+16,Y-24):Math.max(75,Y-32);while(used.some(([a,c])=>Math.abs(a-u)<margin*1.8&&Math.abs(c-b)<31))b+=33;
   used.push([u,b]);lines+='<line x1="'+X+'" y1="'+Y+'" x2="'+u+'" y2="'+b+'" stroke="white" stroke-width="1.4"/><circle cx="'+X+'" cy="'+Y+'" r="3" fill="white"/>';
   labels+='<span class="'+(cap?'cap':'')+'" style="left:'+u+'px;top:'+b+'px">'+(cap?txt:j+1)+'</span>';
  }
  const html='<svg>'+lines+'</svg>'+labels;if(host.dataset.content!==html||!host.childElementCount){host.innerHTML=html;host.dataset.content=html}
 }
+// Each card opens with a benefit and connects it to the visible site or agreement.
+const cards420=[
+ [
+  "Shared decision",
+  "Growing ornamentals on a solar farm",
+  "Agrivoltaics combines agriculture with solar energy generation on the same land. Utilities can reduce mowing and other groundskeeping costs by offering nursery growers rent-free access to land beneath and between panels in exchange for vegetation management.\n\nBy easing competition for flat land with high solar irradiance, agrivoltaics can make power production more sustainable while helping Florida’s nursery industry remain competitive."
+ ],
+ [
+  "Shared decision",
+  "Coordinating the workforce",
+  "Co-locating ornamentals with solar panels exposes workers in both sectors to unfamiliar hazards. Nursery workers may encounter electrical hazards and low clearances, while solar technicians may be exposed to irrigation spray and pesticides.\n\nCoordinated work schedules, specialized cross-training and appropriate protective equipment help both employers meet their occupational safety obligations."
+ ],
+ [
+  "Utility host",
+  "Agricultural infrastructure",
+  "Solar maintenance crews may be unfamiliar with agricultural irrigation systems. Here, a well draws groundwater from an aquifer. Filters remove debris, and pressure gauges help crews monitor the water supply.\n\nPumps can start automatically. Coordinating work near pipes and valves with nursery staff helps protect electrical equipment and keeps crop watering on schedule."
+ ],
+ [
+  "Grower",
+  "Electrical infrastructure",
+  "Nursery workers may be unfamiliar with the electrical equipment used in solar generation. Photovoltaic cells convert sunlight into electricity. Wires beneath the panels carry direct current to an inverter, which converts it to alternating current.\n\nSunlit panels can still produce voltage when disconnected from the grid. Workers should keep clear of damaged wiring and report it promptly."
+ ],
+ [
+  "Grower",
+  "Irrigating different growing environments",
+  "Solar panels create varied growing conditions for ornamentals. With equal watering, pots beneath panels may retain moisture longer than exposed pots.\n\nThe booster pump supplies the drip lines. Monitoring temperature, humidity and evapotranspiration helps growers adjust watering schedules for each area."
+ ],
+ [
+  "Grower",
+  "Growing under the panels",
+  "The higher half of each array provides partial shade for ornamental crops such as philodendrons. The shade moves as the sun crosses the sky."
+ ],
+ [
+  "Grower",
+  "Flowering crops between rows",
+  "Brighter gaps between arrays let growers produce sun-loving ornamentals such as hibiscus. The gaps leave room for flowering plants and an aisle for workers and equipment."
+ ],
+ [
+  "Grower",
+  "Room for workers and equipment",
+  "With three planting rows on each side, the 12 ft gap between panels leaves 6.77 ft between pot rims. Mature foliage may narrow the passage.\n\nRemoving the outer row of hibiscus adds 2 ft of working room but reduces capacity by 32 pots."
+ ],
+ [
+  "Shared decision",
+  "Access beneath the panels",
+  "The tilt of the panels limits worker reach. Clearance drops from 7.03 ft at the high edge to 4.51 ft at the center posts and 2 ft at the low edge. Kneeling lets workers reach the innermost pots. Low clearance excludes the lower half of each array from nursery production."
+ ],
+ [
+  "Shared decision",
+  "Access to shade during work",
+  "A dedicated shelter gives crews room to rest in the shade. As heat and workload increase, crews may need longer or more frequent breaks, particularly when wearing protective clothing."
+ ],
+ [
+  "Grower",
+  "Portable facilities for a trial season",
+  "A portable toilet and handwashing station can serve crews without permanent plumbing. The grower can remove them when the agreement ends.\n\nThe toilet stores waste on site, so sanitation crews need regular access to pump out the tank."
+ ],
+ [
+  "Utility host",
+  "Access for service crews",
+  "Where Florida’s field sanitation rule applies, field toilets must be emptied at least weekly. More frequent service may be needed as the workforce grows.\n\nA dedicated tanker delivers drinking water. Crew size, weather and storage capacity determine delivery frequency. Both services require gate access coordinated with the utility."
+ ],
+ [
+  "Shared decision",
+  "Handwashing and drinking water on site",
+  "A wash station can serve both crews, providing potable water, soap, single-use towels and a waste bin. Pesticide handling may require additional decontamination supplies.\n\nA permanent fountain gives both crews access to drinking water throughout the workday."
+ ],
+ [
+  "Utility host",
+  "Permanent water service",
+  "A permanent water connection reduces tanker deliveries and routine gate access. The blue line supplies the fountain, wash basin and restroom. The red branch powers the restroom lights. The drinking-water supply is separate from the irrigation well."
+ ],
+ [
+  "Shared decision",
+  "Planning for wastewater",
+  "A permanent restroom may require improvements that remain on the property. Wastewater flows to a septic tank. Solids settle in the tank, and liquid passes to a drainfield for further treatment. Suitability depends on soil, groundwater and local approval."
+ ],
+ [
+  "Shared decision",
+  "Irrigation during electrical repairs",
+  "The purple main carries filtered water to the row pumps. Red branches power them. Separate feeders carry inverter power across the road.\n\nAdvance notice of electrical repairs helps growers plan for interruptions to watering. The routes shown are illustrative."
+ ],
+ [
+  "Utility host",
+  "Maintenance near electrical equipment",
+  "The striped barrier marks the electrical compound. Red feeders carry power from the inverters. The transformer raises the voltage, and switchgear lets technicians isolate circuits. Orange lines carry monitoring data, including voltage and local weather measurements."
+ ],
+ [
+  "Shared decision",
+  "The Stackelberg leader–follower model",
+  "The utility proposes the terms of access. Even with rent-free land, the grower will accept only if the expected net benefit matches or exceeds that of the best alternative for expanding production.\n\nAnticipating the grower’s decision, the utility selects the most beneficial acceptable arrangement, weighing savings from mowing and groundskeeping against infrastructure investment and the demands of managing site access."
+ ]
+];
 function present(i){
- edu.index=i;edu.group=null;edu.more=false;edu.reveal=3.1;edu.focus=-2;
  const u=learnUI;
- u.lessonExtras.hidden=true;u.learn.textContent=i===2?'Calculation details +':'Details +';u.learn.setAttribute('aria-expanded','false');
- u.lesson.classList.toggle('introCards',edu.leg===0&&!stops48[i]);u.lesson.classList.toggle('shown',i>=0);u.lesson.inert=i<0;
+ edu.index=i;edu.group=null;edu.more=false;edu.focus=-2;
  u.lessonPins.replaceChildren();u.lessonFacts.replaceChildren();
- if(i===10){u.lesson.classList.remove('shown');u.lesson.inert=true;return}
- if(i<0)return;
- const [,,,,title,text,ids]=(edu.leg===4||edu.leg===5)?[0,0,0,0,stops48[i]?.title,stops48[i]?.text,i>=14?[]:[i]]:edu.leg===0?openingCards[edu.part]:edu.part&&edu.leg===2?widthCard:chapters[edu.leg];
- const group=['Introduction','Land use','Worker access','Clearance','Worker welfare','Underground utilities','Map'][edu.leg];
- u.lessonHeader.textContent=group;
- const count=document.createElement('span');
- count.textContent='Stop '+(edu.leg+1)+' of 7'+(offsets[edu.leg].length>1?'  ·  '+(edu.part+1)+'/'+offsets[edu.leg].length:'');
- u.lessonHeader.append(count);
- u.lessonTitle.textContent=title;u.lessonText.textContent=text;u.lessonText.hidden=!text;
- const refs=byId('lessonRefs');
- const names={6:['OSHA heat guidance'],7:['Florida 64E-14.016','OSHA §1928.110'],9:['OSHA §1910.269(l)'],1:['OSHA §1910.303(b)(6)'],11:['OSHA §1910.132(d)','§1910.135(a)']};
- refs.innerHTML=ids.flatMap(j=>(names[j]||[]).map((name,n)=>'<a target="_blank" rel="noopener" href="'+lessonStops[j][7][n][1]+'">'+name+'</a>')).join('');
- refs.onclick=()=>pauseLesson(true);
- u.lessonExtras.innerHTML=ids.map(j=>'<h4>'+lessonStops[j][3]+'</h4>'+lessonStops[j][5]+(lessonStops[j][7]||[]).map(([l,url])=>'<a href="'+url+'" target="_blank" rel="noopener">'+(({Scope:'OSHA §1928.21 · Agricultural scope',Wet:'OSHA §1910.303(b)(6) · Wet locations',PPE:'OSHA §1910.132(d) · PPE',Helmet:'OSHA §1910.135(a) · Helmets'})[l]||l)+' ↗</a>').join('')).join('');
- if(i===0){
-  u.lessonExtras.innerHTML='<h4>Land use and operating costs</h4>Growing plants beneath and between arrays can keep land in production. The financial outcome depends on plant quality, labor costs and how the nursery and solar operator share expenses and revenue.<h4>Planning the work</h4>Identify which safety standards apply to each task. Coordinate spray dates and pesticide entry restrictions with the maintenance crew. Ask a broker to check whether the policies cover the same losses and whether limits exceed the value at risk.<a href="https://www.energy.gov/cmei/systems/agrivoltaics-solar-and-agriculture-co-location" target="_blank" rel="noopener">U.S. Department of Energy · Agrivoltaics ↗</a><a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1928/1928.21" target="_blank" rel="noopener">OSHA · Agricultural scope ↗</a><a href="https://www.epa.gov/pesticide-worker-safety/restrictions-protect-workers-after-pesticide-applications" target="_blank" rel="noopener">EPA · Pesticide entry restrictions ↗</a>';
- }
- if(i===2)u.lessonExtras.innerHTML+='<h4>Water use</h4>Evapotranspiration combines evaporation from the potting mix with water released by leaves. Some positions receive prolonged shade, but year-round shade is not assumed. Check moisture in each bed before changing irrigation. The simulation does not predict water savings.'+rowFact('Irradiance · UV index',byId('clockIrr').textContent+' · '+byId('clockUV').textContent);
- if(i===7)u.lessonExtras.innerHTML+='<h4>At the wash station</h4>Look for the tap, drain, soap, single-use towels and waste bin. Choose Analyze, then Underground utilities, to trace supply and wastewater lines.';
- if(i===12)u.lessonExtras.innerHTML+='<h4>From the modules to the grid</h4>The black leads beneath each row connect modules in series. Look for the white string inverter beside the low edge at the road. It converts direct current (DC) to alternating current (AC). Buried feeders run to the striped enclosure, where a transformer raises the voltage and switchgear controls the connection to the off-site substation.<h4>Illustrative capacity</h4>Each row has 52 modules. At an assumed 540 W per module, the four rows total 112.32 kW DC. This block represents part of a larger plant. The equipment and cable routes are schematic.<h4>Water supply</h4>A separate agricultural well feeds filters and four row booster pumps. Open Analyze and select Underground utilities to trace these services after the tour.<h4>Separate energy sources</h4>Sunlit modules can still produce DC voltage when the pump is off. The model does not show a verified isolation system.<a href="https://www.osha.gov/green-jobs/solar/electrical" target="_blank" rel="noopener">OSHA · Solar electrical hazards ↗</a>';
- if(i===11)u.lessonExtras.innerHTML+='<h4>Head protection</h4>Choose protective equipment for the hazards of the task. A general-purpose helmet may lack electrical protection. See OSHA 29 CFR 1910.135 and 1910.335 where applicable.<a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.135" target="_blank" rel="noopener">OSHA · Head protection ↗</a>';
- if(i===11)u.lessonExtras.innerHTML+='<h4>Insurance review</h4>Ask a broker to compare the nursery and solar operator policies for damage to structures, crop losses and worker injuries. Review limits, exclusions and overlapping coverage before changing either policy.';
- if(i===4)u.lessonExtras.innerHTML+='<h4>Capacity versus access</h4>Each full line has 32 pots. The shaded bed has a gap for workers to reach the inner row. The hibiscus across the aisle belong to the next array. Removing one line reduces block capacity from 766 to 734 pots. Compare lost sales with time saved handling plants. The preview resets when you leave this card.';
- if(i===11){
-  refs.innerHTML='<a target="_blank" rel="noopener" href="https://www.osha.gov/laws-regs/regulations/standardnumber/1928/1928.21">OSHA §1928.21 · Scope ↗</a>';
-  refs.innerHTML+='<a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.335" target="_blank" rel="noopener">OSHA §1910.335 · Electrical PPE ↗</a>';
-  u.lessonExtras.innerHTML+='<h4>Shared access</h4>Co-location does not automatically extend every general industry standard to farm work. Identify the applicable rules by task and employer. Pesticide entry restrictions are a separate EPA consideration.';
- }
+ u.lessonExtras.hidden=true;u.learn.hidden=true;
+ const show=i>=0&&i!==10;
+ u.lesson.classList.toggle('introCards',i===0||i===11);
+ u.lesson.classList.toggle('shown',show);u.lesson.inert=!show;
+ if(!show)return;
+ const idx=ordinal420(edu.leg,edu.part),[who,title,copy]=cards420[idx];
+ u.lessonHeader.textContent=who;
+ const count=document.createElement('span');count.textContent=String(idx+1).padStart(2,'0')+' / 18';u.lessonHeader.append(count);
+ u.lessonTitle.textContent=title;u.lessonText.hidden=false;u.lessonText.textContent=unitText(copy);
+ const refs=byId('lessonRefs');refs.replaceChildren();
+ const law=(label,url)=>{const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=label+' ↗';refs.append(a)};
+ const field=()=>law('OSHA §1928.110','https://www.osha.gov/laws-regs/regulations/standardnumber/1928/1928.110');
+ if(i===11)law('OSHA §1910.335','https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.335');
+ if(i===6)law('OSHA heat guidance','https://www.osha.gov/heat-exposure/water-rest-shade');
+ if(i===18||i===19)law('Florida 64E-14.016','https://flrules.org/gateway/ruleNo.asp?id=64E-14.016');
+ if(i===7||i===18)field();
  if(i===2){
-  const under=rows.length*rowLength*projection/2;
-  const between=rows.slice(1).reduce((a,z,j)=>a+(z-rows[j]-projection)*rowLength,0);
-  const area=n=>unitText(n+' ft²');
-  const [heading,body,detail,color]=[
-   ['Under the panel','The higher half of the array offers space for high-value nursery crops such as shade-tolerant philodendrons.',rowFact('Accessible per array',area(rowLength*projection/2)),'#94d6ff'],
-   ['Between the panels','Brighter ground between arrays can support high-value flowering crops such as hibiscus. Each flower color marks a separate planting line.',rowFact('Accessible per gap',area(between/(rows.length-1))),'#ffdf79'],
-   ['Crop microclimates','Panel shade can reduce evapotranspiration, helping potting mix retain moisture. Even under fixed panels, the hours of shade vary with the season and the sun’s position.',rowFact('Under the panel · 4 arrays',area(under))+rowFact('Between the panels · 3 gaps',area(between)),'#b8e7da'],
-   ['Accessible area','The accessible area includes paths. To estimate planting capacity, reserve space for equipment, workers and mature foliage.',rowFact('Under and between',area(under+between)),'#b8e7da']
-  ][edu.part];
-  u.lessonTitle.textContent=heading;u.lessonText.hidden=false;u.lessonText.textContent=body;
-  u.lessonFacts.innerHTML=detail+'<small style="color:'+color+'">Layout estimate · '+byId('clockTime').textContent+' · simulated climate</small>';
-  u.lessonExtras.innerHTML+='<h4>Area calculation</h4>'+unitText('Four 100 ft rows each have a 7 ft strip beneath the higher half. Three 12 ft gaps run the same length. This estimate excludes the outside margins and includes aisle space. It measures horizontal ground, not net plantable area. Climate values illustrate sun and shade and are not sensor readings.');
- }
- if(stops48[i]){
-  const s=stops48[i];u.lessonTitle.textContent=s.title;u.lessonText.textContent=s.text;u.lessonText.hidden=false;
-  if(s.more)u.lessonExtras.innerHTML='<h4>'+s.title+'</h4>'+s.more+u.lessonExtras.innerHTML;
-  if(s.links.length)u.lessonExtras.innerHTML+='<h4>Underground view</h4>The glowing lines show illustrative routes below the soil. Depths and placement are approximate. Explore all networks under Analyze → Underground utilities.';
+  const shade=!edu.part,area=rowLength*(shade?projection/2:rows[1]-rows[0]-projection);
+  u.lessonFacts.innerHTML=rowFact(shade?'Under each array':'Between adjacent rows',unitText(area+' ft²'))+
+   rowFact('Share of the 4 arrays and 3 gaps',Math.round(100*area*(shade?4:3)/9200)+'%')+
+   rowFact(shade?'Philodendrons along this aisle':'Hibiscus along this aisle',shade?'94 pots':'96 pots')+'<small>Simulated microclimate · '+byId('clockTime').textContent+'</small>';
  }
  u.lesson.scrollTop=0;
 }
+learnUI.lesson.addEventListener('pointerdown',()=>{if(edu.on&&!edu.paused)pauseLesson(true)});
+learnUI.lesson.addEventListener('wheel',()=>{if(edu.on&&!edu.paused)pauseLesson(true)},{passive:true});
 function pauseLesson(value){
  frameMean=1/60;edu.paused=value;learnUI.lpause.textContent=value?'Play':'Pause';last=performance.now();
- if(!value&&edu.more){edu.more=false;learnUI.lessonExtras.hidden=true;learnUI.lesson.scrollTop=0;learnUI.learn.textContent=edu.index===2?'Calculation details +':'Details +';learnUI.learn.setAttribute('aria-expanded','false')}
 }
-learnUI.learn.onclick=()=>{
- if(edu.more){learnUI.lessonExtras.hidden=true;learnUI.lesson.scrollTop=0;learnUI.learn.setAttribute('aria-expanded','false');learnUI.learn.textContent=edu.index===2?'Calculation details +':'Details +';edu.more=false;if(edu.autoResume)pauseLesson(false);return}
- edu.autoResume=!edu.paused;edu.more=true;pauseLesson(true);learnUI.learn.textContent='Close details −';learnUI.learn.setAttribute('aria-expanded','true');learnUI.lessonExtras.hidden=false;
- learnUI.lesson.scrollTop=Math.max(0,learnUI.lessonExtras.offsetTop-learnUI.learn.offsetHeight-12);
-};
 learnUI.lpause.onclick=()=>{
  if(edu.index===10){endLesson();return}
  pauseLesson(!edu.paused)
@@ -2340,15 +2795,17 @@ function jump(i,offset=0){
  edu.t=stages[Math.max(i,0)].start+offset;pauseLesson(false);present(-1);runLesson(0,true);
 }
 learnUI.lnext.onclick=()=>{
+ if(edu.leg===6&&edu.index!==10&&edu.t>=stages[6].start){edu.t=stages[6].start+35;runLesson(0,true);return}
  if(edu.leg===6&&edu.index===10){endLesson();startLesson();return}
 
- if(edu.index<0)return jump(edu.leg,offsets[edu.leg].find(t=>t>edu.t-stages[edu.leg].start)??0);
+ if(edu.index<0){const upcoming=offsets[edu.leg].find(t=>t>edu.t-stages[edu.leg].start);return upcoming===undefined?jump(edu.leg+1):jump(edu.leg,upcoming)}
  const next=offsets[edu.leg][edu.part+1];
  if(next!==undefined)return jump(edu.leg,next);
  jump(edu.leg+1)
 };
 learnUI.lprev.onclick=()=>{
 
+ if(edu.index===10)return jump(6);
  if(edu.index<0&&edu.t>=stages[edu.leg].start)return jump(edu.leg,offsets[edu.leg][edu.part]);
  if(edu.part>0)return jump(edu.leg,offsets[edu.leg][edu.part-1]);
  if(edu.leg>0)jump(edu.leg-1,offsets[edu.leg-1].at(-1));
@@ -2377,15 +2834,15 @@ function lessonPos(s){
 function startLesson(){
  if(edu.on)return;
  setTour(false);finishPanel.hidden=true;closeAll();document.exitPointerLock?.();
- edu.saved={zones:groundOverlay.visible,legends:groundLegends.visible,alpha:groundOverlay.material.opacity,marks:measurementGroup.visible,water:watering,hour:timeSlider.value,expanded:clockBox.classList.contains('expanded')};
+ edu.saved={facility:stationMode,service:visit,zones:groundOverlay.visible,legends:groundLegends.visible,alpha:groundOverlay.material.opacity,marks:measurementGroup.visible,water:watering,hour:timeSlider.value,expanded:clockBox.classList.contains('expanded')};
  clockBox.classList.remove('expanded');document.body.classList.remove('clean');document.body.classList.add('lessonOn');
- samples=fast=totalTime=0;edu.budget=null;edu.on=true;edu.complete=false;edu.t=0;edu.leg=0;overview=false;walk=true;applyCameraLens();crosshair.style.display='none';
+ pendingTourQuality=null;samples=fast=totalTime=0;edu.budget=null;edu.on=true;edu.complete=false;edu.t=0;edu.leg=0;overview=false;walk=true;applyCameraLens();crosshair.style.display='none';
  tourButton.textContent='Exit tour';tourButton.setAttribute('aria-pressed','true');
  pauseLesson(false);present(-1);runLesson(0,true);
 }
 function endLesson(done=false){
  if(!edu.on)return;
- aisleInk.visible=false;show48(-1);setLook();setWidePreview(0);const state=edu.saved;edu.on=false;edu.complete=done;
+ mapEmphasis(0);aisleInk.visible=false;show48(-1);setLook();setWidePreview(0);const state=edu.saved;edu.on=false;edu.complete=done;changeStation(state.facility,state.service);
  camera.position.y=playerHeight;renderer.domElement.style.clipPath='';document.body.classList.remove('lessonOn');camera.clearViewOffset();renderer.domElement.style.filter='';
  clockBox.classList.toggle('expanded',state.expanded);tourButton.textContent='Guided tour';tourButton.setAttribute('aria-pressed','false');
  potRings.forEach(m=>m.visible=false);lessonLight.visible=false;hum(false);watering=state.water;measurementGroup.visible=state.marks;
@@ -2398,26 +2855,35 @@ function endLesson(done=false){
 function runLesson(dt,seek=false){
  if(!edu.on||document.hidden)return;
  if(!edu.paused)edu.t+=dt;
- if(edu.t>=stages[6].start){edu.t=stages[6].start;if(!edu.paused)pauseLesson(true)}
- const u=learnUI,time=edu.t,n=stages.findIndex(k=>time<k.end),k=stages[n],at=time>=k.start;let i=at?k.id:-1;
- const part=at?offsets[n].filter(v=>v<=time-k.start).length-1:0;
- if(at&&n===0)i=openingCards[part][0];
- if(at&&n===4)i=[6,7,8][part];
- if(at&&n===5)i=[17,15,16,14][part];
- if(at&&holds49[n]&&time-k.start>=holds49[n][part])i=-1;
+ const finishAt=stages[6].start+35;
+ if(edu.t>=finishAt){edu.t=finishAt;if(!edu.paused)pauseLesson(true)}
+ const u=learnUI,time=edu.t,n=stages.findIndex(k=>time<k.end),k=stages[n],at=time>=k.start;
+ const t=time-k.start,part=at?offsets[n].filter(v=>v<=t).length-1:0;
+ let i=at?sequence420[n][part]:-1;
+ if(at&&holds49[n]&&t>=holds49[n][part])i=-1;
+ if(time>=finishAt)i=10;
+ const demo=n<4||n===4&&t<62;
+ changeStation(demo?'portable':'permanent',i===19?(t<48?'waste':'water'):'none');
+ const widen=i===4&&t>=8&&t<17;
+ const focusId=subject(i,t);mapEmphasis(i===23?(t<16?1:2):0);
  // All captioned stops use a fixed pose. Keep the GPU free for foliage
  // and drippers between camera moves. Reframe on resize, seeks or changes.
  lessonTravel=i<0;
+ if(!lessonTravel&&pendingTourQuality!==null){
+  if(autoQuality)adjustQuality423(pendingTourQuality);
+  pendingTourQuality=null;
+ }
  const vw=viewport.clientWidth,vh=viewport.clientHeight;
- const lock=[n,i,part,vw,vh,metricUnits,solidLabels,lensMode,edu.more].join('/');
- if(i>=0&&!seek&&edu.index===i&&edu.lock===lock&&edu.focus===i){
+ const lock=[n,i,part,widen,focusId,vw,vh,metricUnits,solidLabels,lensMode,edu.more].join('/');
+ if(i===10&&edu.index===10&&!seek&&edu.lock===lock)return;
+ if(i>=0&&!seek&&edu.index===i&&edu.lock===lock&&edu.focus===focusId){
   const starts=offsets[n],end=holds49[n]?.[part]??(starts[part+1]??(k.end-k.start));
   const progress=Math.floor((time-k.start-starts[part])/(end-starts[part])*1000);
   if(progress!==edu.lastProgress)u.stopProgress.value=progress/1000;
   edu.lastProgress=progress;
   // Follow card layout through its entrance transition and after detail toggles.
   if(performance.now()<edu.layoutUntil || (i===7 && (time-k.start<10)!==edu.earlyWash)){
-   facts(i,time-k.start);markers(i);edu.earlyWash=time-k.start<10;
+   facts(focusId,time-k.start);markers(focusId);edu.earlyWash=time-k.start<10;
   }
   return;
  }
@@ -2436,7 +2902,7 @@ function runLesson(dt,seek=false){
  u.flare.style.background='#070b0a';u.flare.style.opacity=iris===1?0:1;
  u.flare.style.maskImage=iris===1?'none':'radial-gradient(circle at center,transparent '+iris*73+'vmax,black '+(iris*73+1.5)+'vmax)';
  camera.position.y=playerHeight;
- const widening=i===4&&part===1?1:0;
+ const widening=widen?1:0;
  setWidePreview(widening);
  const rad=Math.PI/180;
  const portrait=viewport.clientWidth<=720&&viewport.clientWidth<viewport.clientHeight;
@@ -2474,20 +2940,29 @@ function runLesson(dt,seek=false){
  const mapFov=2*Math.atan(Math.max(5.31/.68,7.96/(camera.aspect*.86))/(2*9.42))*180/Math.PI;
  camera.fov=THREE.MathUtils.lerp(camera.fov,mapFov,finish);
  camera.setViewOffset(w,h,mobile?0:-Math.min(w*.193,180)*strength*(1-finish),mobile?h*.165*strength*(1-finish):0,w,h);
+ // Ease into a head-on view of the foreground rulers, fitting both T caps
+ // in the usable viewport. No lateral camera move through the crop rows.
+ const frame=ease(s,57,80)*(1-ease(s,83,108));
+ if(frame>0){
+  const left=mobile?0:Math.min(355,.39*w)+32;
+  const focal=Math.min((w-left)*.735, h*(mobile?.53:.92));
+  yaw=THREE.MathUtils.lerp(yaw,-94*rad,frame);
+  pitch=THREE.MathUtils.lerp(pitch,-17*rad,frame);
+  camera.fov=THREE.MathUtils.lerp(camera.fov,Math.atan(h/(2*focal))*360/Math.PI,frame);
+  const view=camera.view;
+  camera.setViewOffset(w,h,THREE.MathUtils.lerp(view.offsetX,-left/2,frame),THREE.MathUtils.lerp(view.offsetY,mobile?h*.16:0,frame),w,h);
+ }
  measurementView(s,w,h,mobile);ride49(n,local,r,w,h,mobile);
  renderer.domElement.style.clipPath='';
  setLook();updateLocation();
- const moving=stages.slice(1).reduce((sum,v)=>sum+THREE.MathUtils.clamp(time-v.depart,0,v.travel),0);
- const hour=Math.round((9+8*moving/55)*20)/20;
- if(+timeSlider.value!==hour){timeSlider.value=hour;updateSun()}
- if(i!==edu.index||changed)present(i);
+ if(i!==edu.index||changed||edu.lastUnits!==metricUnits){present(i);edu.lastUnits=metricUnits;}
  const focus=subject(i,local);
  if(edu.focus!==focus){
   edu.focus=focus;u.lessonPins.replaceChildren();stageLayers(focus);
   if(focus===3)u.lessonExtras.innerHTML=u.lessonExtras.innerHTML.replace(/Irradiance · UV index<b>.*?<[/]b>/,'Irradiance · UV index<b>'+byId('clockIrr').textContent+' · '+byId('clockUV').textContent+'</b>');
  }
  
- if(at&&i>=0){
+ if(at&&i>=0&&i!==10){
   const starts=offsets[n],end=holds49[n]?.[part]??(starts[part+1]??(k.end-k.start));
   u.stopProgress.value=(local-starts[part])/(end-starts[part]);facts(focus,local);
   camera.updateMatrixWorld();markers(focus);
@@ -2505,9 +2980,18 @@ document.addEventListener('keydown',e=>{if(edu.on&&e.code==='Space'&&e.target.ta
 if(window.__dbg)Object.assign(window.__dbg,{edu,stages,runLesson,jump,lessonPos,pauseLesson});
 {
  const panel=document.createElement('section');panel.id='utilities47';panel.hidden=true;
- panel.innerHTML='<button id="uToggle" aria-pressed="false">Underground utilities</button><div id="uBox" hidden><div id="uLayers"></div><button id="uMap" aria-expanded="false">View site plan</button><div id="uPlan" hidden></div><small>Illustrative routes and service areas. Not for excavation.</small></div>';
+ panel.innerHTML='<button id="stationButton" aria-expanded="false">Worker facilities</button><div id="stationOptions" hidden><label>Facilities<select id="stationSelect"><option value="permanent">Permanent</option><option value="portable">Portable</option></select></label><label id="visitLabel" hidden>Service visit<select id="visitSelect"><option value="none">No vehicle</option><option value="waste">Waste collection</option><option value="water">Water delivery</option></select></label><small id="stationNote"></small></div><button id="uToggle"  aria-pressed="false">Underground utilities</button><div id="uBox" hidden><div id="uLayers"></div><button id="uMap" aria-expanded="false">View site plan</button><div id="uPlan" hidden></div><small>Illustrative routes and service areas. Not for excavation.</small></div>';
  viewport.append(panel);
  const button=byId('uToggle'),box47=byId('uBox'),map=byId('uMap'),plan=byId('uPlan'),layers=byId('uLayers');
+ const opts=byId('stationOptions'),fac=byId('stationSelect'),vehicle=byId('visitSelect'),openStation=byId('stationButton');
+ function settings(show){
+  opts.hidden=!show;openStation.setAttribute('aria-expanded',String(show));
+  if(show){closeAll();if(routes47.visible)toggle(false);clockBox.classList.remove('expanded')}
+ }
+ openStation.onclick=()=>settings(opts.hidden);
+ fac.onchange=()=>changeStation(fac.value,'none',true);
+ vehicle.onchange=()=>changeStation('portable',vehicle.value,true);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')settings(false)});
  const canvas=document.createElement('canvas');canvas.width=1180;canvas.height=1820;
  const g=canvas.getContext('2d'),tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
  const proj=new THREE.Mesh(new THREE.PlaneGeometry(118,182),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false}));
@@ -2521,38 +3005,45 @@ if(window.__dbg)Object.assign(window.__dbg,{edu,stages,runLesson,jump,lessonPos,
   g.lineCap=g.lineJoin='round';
   let art='<svg viewBox="-16 -114 132 193" role="img" aria-label="Site utility routes"><rect x="-10" y="-82" width="118" height="154" fill="#173a35" stroke="#73908a" stroke-width=".5"/>';
   for(const z of rows)art+='<rect x="0" y="'+(z-7)+'" width="100" height="14" fill="#496068"/><text x="50" y="'+(z+1.8)+'">Array '+(rows.indexOf(z)+1)+'</text>';
-  for(const [x,z,w,h] of [[12,-68,18,15],[76,-68,9,7],[78,-77,7,4],[-1.65,-32,3,8],[13,-105,25,8]])art+='<rect x="'+(x-w/2)+'" y="'+(z-h/2)+'" width="'+w+'" height="'+h+'" fill="#8a9994"/>';
+  for(const [x,z,w,h] of [[12,-68,18,15],...(permanentBay.visible?[[76,-68,9,7],[78,-77,7,4]]:[[75,-67,4,4],[69,-68,4,4],[79,-65,3,3]]),[-1.65,-32,3,8],[13,-105,25,8]])art+='<rect x="'+(x-w/2)+'" y="'+(z-h/2)+'" width="'+w+'" height="'+h+'" fill="#8a9994"/>';
   for(const n of [5,0,1,2,3,4]){
-   if(sets[n].getAttribute('aria-pressed')==='false')continue;
+   if(!permanentBay.visible&&(n===1||n===2))continue;if(sets[n].getAttribute('aria-pressed')==='false')continue;
    const [,color,lines]=supply47[n];g.strokeStyle=color;
    if(n===5){
     g.lineWidth=.12;g.setLineDash([.48,.31]);g.fillStyle='#ffdb7130';
-    for(const [x,z,w,h] of service47){
+    for(const [x,z,w,h] of service47){if(!permanentBay.visible&&x===78)continue;
      g.fillRect(x-w/2,z-h/2,w,h);g.strokeRect(x-w/2,z-h/2,w,h);
      art+='<rect x="'+(x-w/2)+'" y="'+(z-h/2)+'" width="'+w+'" height="'+h+'" fill="none" stroke="'+color+'" stroke-width=".59" stroke-dasharray="1.3 .8"/>';
     }continue;
    }
    g.setLineDash(n===4?[.57,.32]:[]);
    for(const pts of lines){
-    g.beginPath();pts.forEach(([x,z],i)=>i?g.lineTo(x,z):g.moveTo(x,z));
+    if(!permanentBay.visible&&n===0&&pts.at(-1)[0]===75)continue;g.beginPath();pts.forEach(([x,z],i)=>i?g.lineTo(x,z):g.moveTo(x,z));
     g.lineWidth=.39;g.strokeStyle='#122126cc';g.stroke();g.lineWidth=.235;g.strokeStyle=color;g.stroke();
     art+='<polyline points="'+pts.map(p=>p.join(',')).join(' ')+'" fill="none" stroke="'+color+'" stroke-width=".95" '+(n===4?'stroke-dasharray="1.8 .8"':'')+'/>';
     for(const [x,z] of [pts[0],pts.at(-1)]){g.beginPath();g.arc(x,z,.24,0,Math.PI*2);g.fillStyle=color;g.fill()}
    }
   }
-  for(const [x,z,t] of [[13,-96,'Substation'],[84,-104,'Drainfield'],[13,-53,'Power'],[44,-74,'Water service'],[82,-53,'Restroom'],[98,-76,'Septic'],[18,-32,'Well + filters']])art+='<text x="'+x+'" y="'+z+'">'+t+'</text>';
+  for(const [x,z,t] of [[13,-96,'Substation'],[13,-53,'Power'],...(permanentBay.visible?[[84,-104,'Drainfield'],[44,-74,'Water service'],[82,-53,'Restroom'],[98,-76,'Septic']]:[[78,-54,'Portable station']]),[18,-32,'Well + filters']])art+='<text x="'+x+'" y="'+z+'">'+t+'</text>';
   plan.innerHTML=art+'</svg>';tex.needsUpdate=true;requestRender();
  }
  function toggle(on){
   box47.hidden=!on;routes47.visible=on;button.setAttribute('aria-pressed',String(on));
   button.textContent=on?'Hide utilities':'Underground utilities';
-  if(on){closeAll();clockBox.classList.remove('expanded');clockBox.setAttribute('aria-expanded','false');draw()}
+  if(on){settings(false);closeAll();clockBox.classList.remove('expanded');clockBox.setAttribute('aria-expanded','false');draw()}
   else{plan.hidden=true;map.textContent='View site plan';map.setAttribute('aria-expanded','false');requestRender()}
  }
  function sync(){
   panel.hidden=mode!=='Analyze'||edu.on||tour;
-  if(panel.hidden&&routes47.visible)toggle(false);
+  if(panel.hidden){settings(false);if(routes47.visible)toggle(false)}
  }
+ refresh413=()=>{
+  fac.value=stationMode;vehicle.value=visit;byId('visitLabel').hidden=permanentBay.visible;
+  byId('stationNote').textContent=permanentBay.visible?'Plumbed restroom with septic system.':'Self-contained units. Water delivery and waste collection take place separately.';
+  for(const i of [1,2])sets[i].hidden=!permanentBay.visible;
+  if(routes47.visible)draw()
+ };
+ refresh413();
  button.onclick=()=>toggle(!routes47.visible);
  map.onclick=()=>{plan.hidden=!plan.hidden;map.textContent=plan.hidden?'View site plan':'Close site plan';map.setAttribute('aria-expanded',String(!plan.hidden));box47.scrollTop=0};
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&routes47.visible){if(!plan.hidden)map.click();else toggle(false)}});

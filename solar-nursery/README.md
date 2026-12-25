@@ -1,4 +1,4 @@
-# Agrivoltaic Solar Nursery 4.12
+# Agrivoltaic Solar Nursery 4.16
 
 ## Deploy
 
@@ -8,7 +8,7 @@ Use this complete solar-nursery folder in place of the previous one. Keep other 
 
 Explore hides overlays. Inspect shows nearby measurements. Analyze shows growing zones and simulated conditions. Tap the clock to expand it. Tools opens individual layers, settings, the overview and reset, audio, irrigation and motion. Turn off Nearby only to see measurements across the site. Press Esc to release the mouse or close a panel.
 
-The quick tour lasts about 98 seconds and runs from 09:00 to 17:00. The camera pauses at the irrigation pump for three seconds, follows the pots around the far corner and frames the end of the array for four seconds. Moving or touching the scene takes control. The default manual speed remains 12 ft/s. Most display preferences persist when browser storage is available. Sound and permission to walk through pots reset on each visit.
+The quick tour lasts about 98 seconds and keeps the selected time of day. The camera pauses at the irrigation pump for three seconds, follows the pots around the far corner and frames the end of the array for four seconds. Moving or touching the scene takes control. The default manual speed remains 12 ft/s. Most display preferences persist when browser storage is available. Sound and permission to walk through pots reset on each visit.
 
 ## Rendering
 
@@ -94,3 +94,29 @@ The final camera descends along the entrance fence to the site map beside the PP
 ### 4.12
 
 The guided tour uses a filtered frame interval with a maximum 50 ms step. Long stalls can extend playback. Automatic graphics settings can reduce cost while the camera moves. Manual settings stay fixed. The camera holds its pose while readers view cards. If regenerating js/main.js from the legacy 4.11 scripts, run python tools/smooth412.py once afterward. The current web files already include the changes.
+
+### 4.13
+
+Choose Analyze → Worker facilities → Portable. Select a service visit to see a dedicated potable-water truck or a vacuum truck beside the pickup. Select No vehicle to clear the bay. Switch to Permanent to restore the restroom and its utility routes. The service visits are alternative scenarios. Truck positions illustrate access needs and are not a turning-radius or site approval study.
+
+The seven-stop tour reaches the map at 7 min 25 s of simulation time. Stop 5 compares the facilities and shows separate contractor visits. Stop 6 traces permanent utilities. Exit restores the previous selection. The scenario is hypothetical and does not represent a utility company's policy. No cost calculator is included.
+
+Use the packaged js/main.js as the source for future changes. Run tools/pack_offline.py to export it. tools/upgrade413.py and tools/portable413.js record the one-time migration from a 4.12 main.js. Do not apply it again to the current build.
+
+### 4.14
+
+Both guided and quick playback hold the selected hour. The manual clock and solar animation remain available outside playback. The aisle stop uses a foreground pot-to-pot ruler at 48 ft along the row and the 12 ft panel gap at 51 ft. Both are ahead of the wheelbarrow. The camera frames the T ends in the viewport beside or above the caption.
+
+The turf and exterior grass now stop at the road and parking apron boundaries. The road surface height is unchanged. The one-time upgrade from 4.13 is recorded in tools/upgrade414.py. The shipped main.js already contains the changes.
+
+### 4.15
+
+The tour presents a hypothetical utility hosting a grower in exchange for vegetation upkeep. Headers identify the utility host, grower and shared decisions. Stop 6 closes with the grower’s participation decision and the utility’s choice of offer. Open Details on the last decision for the Stackelberg interpretation. The scripted comparison uses no price assumptions or optimization solver. Playback reaches the entrance map at 8 min 05 s of simulation time.
+
+Crew badges identify work roles in the illustration only. The leaf marks nursery work, the bolt solar work, the droplet drinking water service and the tank sanitation service. They do not establish safety qualifications or access rights. The fence directory illustrates the same four marks.
+
+The release files already contain the updates. The card copy and crew drawing routines are in tools/cards415.js and tools/crews415.js. The one-time migration tools/upgrade415.py expects the 4.14 main.js. Use the shipped js/main.js for new edits.
+
+### 4.16
+
+Each guided card starts with a potential benefit of shared land use and shows how the utility or grower could achieve it. The closing cards explain the grower’s participation threshold and the utility’s choice of terms. The route, timing, facilities, safety references and controls remain as in 4.15. Current card copy lives in js/main.js and tools/cards415.js.

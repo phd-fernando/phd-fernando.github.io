@@ -246,3 +246,23 @@ body:not(.lessonOn) #bridge,#bridge[hidden]{display:none}
 .key48{display:flex;flex-wrap:wrap;gap:5px 13px;margin-top:5px}
 .key48 span{display:flex;align-items:center;font:600 12px system-ui}
 .key48 span:before{content:'';background:currentColor;box-shadow:0 0 5px currentColor;width:15px;height:3px;margin-right:6px;border-radius:4px}
+
+#stationOptions{padding:7px 6px 12px;width:min(232px,68vw);max-height:calc(100dvh - 209px);overflow:auto;touch-action:pan-y}
+#stationOptions label{display:grid;gap:4px;margin-bottom:9px;font-weight:600}
+#stationOptions select{font:inherit;border-radius:7px;background:#214540;color:#fff;border:1px solid #63817a;padding:7px}
+#stationOptions small{display:block;color:#c7ded5;line-height:1.45}
+#utilities47 [hidden]{display:none!important}
+#app #utilities47 #stationButton{margin-bottom:4px}
+#app #utilities47 #stationButton[aria-expanded=true]{background:#bce6ca;color:#0a2924}
+#app #lesson #learn,#app #lesson #lessonExtras {display:none!important}
+#app #lessonText{white-space:pre-line;line-height:1.4}
+#app #lesson{touch-action:pan-y;overscroll-behavior:contain}
+#app #lesson #lessonHeader{display:flex}
+#app #lesson #stopProgress{margin-top:10px}
+@media(max-width:720px) and (orientation:portrait){
+ #app #lesson{max-height:44dvh;padding:10px 13px}
+ #app #lesson #lessonText{font-size:13px;line-height:1.31}
+ #app #lesson h2{font-size:17px;margin:5px 0}
+ #app #lesson #lessonFacts{margin-top:6px}
+ #app #lesson #lessonHeader{font-size:10px}
+}
